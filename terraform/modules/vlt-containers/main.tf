@@ -81,7 +81,7 @@ resource "docker_container" "alloy" {
 
 # Node Exporter
 resource "docker_image" "node_exporter" {
-  name = "prom/node-exporter:v1.12.1"
+  name = "prom/node-exporter:v1.13.1"
 }
 
 resource "docker_container" "node_exporter" {
@@ -124,7 +124,7 @@ resource "docker_container" "node_exporter" {
 
 # Bird Exporter
 resource "docker_image" "bird_exporter" {
-  name = "ghcr.io/czerwonk/bird_exporter:1.7.1"
+  name = "ghcr.io/czerwonk/bird_exporter:1.7.2"
 }
 
 resource "docker_container" "bird_exporter" {

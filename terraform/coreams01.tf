@@ -250,7 +250,7 @@ resource "docker_container" "chproxy" {
 
 # Redpanda
 resource "docker_image" "redpanda" {
-  name = "redpandadata/redpanda:v26.2.6"
+  name = "redpandadata/redpanda:v26.3.1"
   provider = docker.coreams01
 }
 
@@ -289,7 +289,7 @@ resource "docker_container" "redpanda" {
 
 # Prometheus
 resource "docker_image" "prometheus" {
-  name = "prom/prometheus:v3.15.1"
+  name = "prom/prometheus:v3.16.0"
   provider = docker.coreams01
 }
 
@@ -336,7 +336,7 @@ resource "docker_container" "prometheus" {
 
 # Grafana
 resource "docker_image" "grafana" {
-  name = "grafana/grafana:13.3.0"
+  name = "grafana/grafana:13.3.2"
   provider = docker.coreams01
 }
 
@@ -382,7 +382,7 @@ resource "docker_container" "grafana" {
 
 # Alertmanager
 resource "docker_image" "alertmanager" {
-  name = "prom/alertmanager:v0.34.1"
+  name = "prom/alertmanager:v0.35.1"
   provider = docker.coreams01
 }
 
@@ -416,7 +416,7 @@ resource "docker_container" "alertmanager" {
 
 # Node Exporter
 resource "docker_image" "node_exporter" {
-  name = "prom/node-exporter:v1.12.1"
+  name = "prom/node-exporter:v1.13.1"
   provider = docker.coreams01
 }
 
@@ -473,7 +473,7 @@ resource "docker_container" "node_exporter" {
 
 # Bird Exporter
 resource "docker_image" "bird_exporter" {
-  name = "ghcr.io/czerwonk/bird_exporter:1.7.1"
+  name = "ghcr.io/czerwonk/bird_exporter:1.7.2"
   provider = docker.coreams01
 }
 
@@ -553,7 +553,7 @@ resource "docker_container" "cadvisor" {
 
 # Loki
 resource "docker_image" "loki" {
-  name = "grafana/loki:3.7.9"
+  name = "grafana/loki:3.7.11"
   provider = docker.coreams01
 }
 
@@ -1064,7 +1064,7 @@ resource "docker_container" "headplane" {
 
 # Routinator
 resource "docker_image" "routinator" {
-  name = "nlnetlabs/routinator:v0.15.3"
+  name = "nlnetlabs/routinator:v0.16.2"
   provider = docker.coreams01
 }
 
@@ -1165,7 +1165,7 @@ resource "docker_container" "synapse" {
 
 # Matrix Authentication Service (MSC3861 native OIDC for Matrix)
 resource "docker_image" "mas" {
-  name = "ghcr.io/element-hq/matrix-authentication-service:1.27.1"
+  name = "ghcr.io/element-hq/matrix-authentication-service:1.30.0"
   provider = docker.coreams01
 }
 
