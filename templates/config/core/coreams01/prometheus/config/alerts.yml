@@ -136,6 +136,20 @@ groups:
       title: 'BMP pipeline has produced no data for 15 minutes'
       description: 'Risotto is up but has sent 0 messages to Kafka in the last 15 minutes. The bmp.updates ClickHouse table is not receiving data.'
 
+- name: bmp-state
+  rules:
+  - alert: BMP_State_Session_Not_Renewed
+    # Risotto renews every BMP session daily (plus up to 6 h). The routes of bmp.rib
+    # expire 9 days after the start of their session: a router whose session is not
+    # renewed loses its routes then.
+    expr: max by (router) (bmp_router_session_age_seconds) > 36 * 3600
+    for: 15m
+    labels:
+      severity: critical
+    annotations:
+      title: 'BMP session of {{ $labels.router }} not renewed for 36 hours'
+      description: 'Risotto renews the BMP sessions daily (--bmp-session-max-age). Check its logs and bmp.sessions for "session renewal" Terminations: the routes of this router expire from bmp.rib 9 days after its session started.'
+
 - name: pesto
   rules:
   - alert: Pipeline_SFlow_No_Data

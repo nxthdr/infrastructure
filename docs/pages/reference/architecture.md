@@ -216,7 +216,7 @@ ClickHouse stores all time-series data in three separate databases:
 - Kafka topic: `risotto`
 - Schema: Cap'n Proto (`message.capnp:Message`)
 - TTL: 7 days
-- Key tables: `from_kafka`, `updates`, `peer_events`, `sessions`, `end_of_ribs`, `stats`
+- Key tables: `from_kafka`, `updates`, `peer_events`, `sessions`, `end_of_ribs`, `stats`; routing state in `rib` and the `rib_*` views (`bmp-state.sql`)
 
 **Flows Database** (`flows`):
 - Stores network flow data from sFlow collectors

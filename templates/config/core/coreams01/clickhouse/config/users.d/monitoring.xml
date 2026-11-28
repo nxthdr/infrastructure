@@ -1,0 +1,15 @@
+<clickhouse>
+    <!-- Read-only user for Prometheus (BMP state metrics), only from the Prometheus container -->
+    <users>
+        <monitoring>
+            <no_password/>
+            <networks>
+                <ip>2a06:de00:50:cafe:10::104</ip>
+            </networks>
+            <profile>readonly</profile>
+            <allow_databases>
+                <database>bmp</database>
+            </allow_databases>
+        </monitoring>
+    </users>
+</clickhouse>

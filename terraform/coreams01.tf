@@ -675,6 +675,13 @@ resource "docker_container" "risotto" {
     "--metrics-address", "[2a06:de00:50:cafe:10::112]:8080",
     "--kafka-brokers", "[2a06:de00:50:cafe:10::103]:9092",
     "--kafka-topic", "risotto",
+    "--collector-name", "coreams01",
+    # Renew each BMP session daily (+ up to 6 h): routers re-send their full table.
+    # The wide jitter spreads the renewals, which otherwise stay grouped after a
+    # restart reconnects every router at once (each renewal doubles the router's
+    # rows in bmp.rib for about an hour).
+    "--bmp-session-max-age", "86400",
+    "--bmp-session-max-age-jitter", "21600",
   ]
   restart = "unless-stopped"
   log_driver = "json-file"
