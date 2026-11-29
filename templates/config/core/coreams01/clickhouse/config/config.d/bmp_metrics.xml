@@ -1,0 +1,41 @@
+<clickhouse>
+    <!-- BMP routing state metrics for Prometheus, on the HTTP port: /bmp/metrics.
+         The routes of bmp.rib expire 9 days after the start of their session: Risotto
+         renews every BMP session daily (plus up to 6 h), so the current session of a
+         connected router must stay younger than that, or its routes are lost
+         (see bmp-state.sql). Routers whose latest session ended are left out: their
+         routes are stale by design. -->
+    <http_handlers>
+        <rule>
+            <url>/bmp/metrics</url>
+            <methods>GET</methods>
+            <handler>
+                <type>predefined_query_handler</type>
+                <query>
+                    SELECT
+                        'bmp_router_session_age_seconds' AS name,
+                        toFloat64(dateDiff('second', session_start_ns, now64(9))) AS value,
+                        map('router', toString(router_addr)) AS labels,
+                        'Age of the current BMP session of the router (renewed daily by Risotto)' AS help,
+                        'gauge' AS type
+                    FROM
+                    (
+                        SELECT router_addr, max(start_ns) AS session_start_ns,
+                            argMax(s_ended, start_ns) AS ended
+                        FROM
+                        (
+                            SELECT router_addr, session_id, min(session_start_ns) AS start_ns, max(ended) AS s_ended
+                            FROM bmp.rib_router_sessions
+                            GROUP BY router_addr, session_id
+                        )
+                        GROUP BY router_addr
+                    )
+                    WHERE NOT ended
+                    FORMAT Prometheus
+                </query>
+            </handler>
+        </rule>
+        <!-- Keep the default handlers (queries, /ping, /replicas_status, ...) -->
+        <defaults/>
+    </http_handlers>
+</clickhouse>

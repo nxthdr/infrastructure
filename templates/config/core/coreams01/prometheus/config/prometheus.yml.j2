@@ -48,6 +48,17 @@ scrape_configs:
         target_label: instance
         replacement: coreams01
 
+  - job_name: clickhouse-bmp
+    metrics_path: /bmp/metrics
+    basic_auth:
+      username: monitoring
+    static_configs:
+      - targets: ['[2a06:de00:50:cafe:10::101]:8123']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        replacement: coreams01
+
   - job_name: chproxy
     static_configs:
       - targets: ['[2a06:de00:50:cafe:10::102]:9090']
