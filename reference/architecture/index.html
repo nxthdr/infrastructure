@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -2132,11 +2132,11 @@
 <h3 id="database-overview">Database Overview<a class="headerlink" href="#database-overview" title="Permanent link">&para;</a></h3>
 <p>ClickHouse stores all time-series data in three separate databases:</p>
 <p><strong>BMP Database</strong> (<code>bmp</code>):
-- Stores BGP routing updates from BMP protocol
-- Kafka topic: <code>risotto-updates</code>
-- Schema: Cap'n Proto (<code>update.capnp:Update</code>)
+- Stores BMP messages: route updates, peer up/down, sessions and statistics
+- Kafka topic: <code>risotto</code>
+- Schema: Cap'n Proto (<code>message.capnp:Message</code>)
 - TTL: 7 days
-- Key tables: <code>from_kafka</code>, <code>updates</code>, <code>from_kafka_mv</code></p>
+- Key tables: <code>from_kafka</code>, <code>updates</code>, <code>peer_events</code>, <code>sessions</code>, <code>end_of_ribs</code>, <code>stats</code>; routing state in <code>rib</code> and the <code>rib_*</code> views (<code>bmp-state.sql</code>)</p>
 <p><strong>Flows Database</strong> (<code>flows</code>):
 - Stores network flow data from sFlow collectors
 - Kafka topic: <code>pesto-sflow</code>
@@ -2350,7 +2350,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="June 23, 2026 21:56:57 UTC">June 23, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 29, 2026 00:24:02 UTC">November 29, 2026</span>
   </span>
 
     
@@ -2418,7 +2418,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.code.annotate", "content.action.edit"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
