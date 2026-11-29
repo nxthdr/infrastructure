@@ -80,4 +80,5 @@ nav:
     - User Data Deletion: reference/user-data-deletion.md
     - Alert Silences: reference/alert-silences.md
     - MAS Migration: reference/mas-migration.md
+    - PostgreSQL Upgrade: reference/postgresql-upgrade.md
     - Hookshot Transformation: reference/hookshot-transformation.md

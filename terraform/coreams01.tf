@@ -859,6 +859,8 @@ resource "docker_container" "blog" {
 }
 
 # PostgreSQL
+# A major version cannot start on the previous one's data: follow
+# docs/pages/reference/postgresql-upgrade.md, never just bump the tag.
 resource "docker_image" "postgresql" {
   name = "postgres:19"
   provider = docker.coreams01
@@ -888,8 +890,10 @@ resource "docker_container" "postgresql" {
     "POSTGRES_DB=saimiris",
     "POSTGRES_USER=${var.postgresql_username}",
     "POSTGRES_PASSWORD=${var.postgresql_password}",
-    "PGDATA=/var/lib/postgresql/pgdata"
   ]
+  # PGDATA is the image default, /var/lib/postgresql/<major>/docker: each major
+  # version gets its own directory and the previous one stays as the rollback
+  # (18 is in /var/lib/postgresql/pgdata)
   volumes {
     container_path = "/var/lib/postgresql"
     host_path = "/home/nxthdr/postgresql/data"
