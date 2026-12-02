@@ -4,19 +4,35 @@ set -euo pipefail
 IPINFO_TOKEN="{{ ipinfo.api_token }}"
 CLICKHOUSE_DSN="clickhouse://localhost:9000/ipinfo"
 
-# Pinned deliberately, and to the junekiwi namespace.
+# Mirrored into our own registry, pinned, with an offline fallback.
 #
-# This job silently stopped importing for months: the upstream GitHub account
-# was renamed maxmouchet -> junekiwi. github.com redirects renamed *repos*, but
-# GHCR does not redirect *package* namespaces, so every `docker pull` failed
-# with "denied". Because the pull is the first command under `set -e`, the whole
-# job aborted before downloading anything, the 30-day TTL on ipinfo.*_history
-# quietly drained the tables, and every country_asn() lookup began returning ''
-# with no error. Nothing alerted.
+# This job has silently stopped importing twice because of where its image
+# lived:
+#   1. (until 2026-08-03) the upstream account was renamed maxmouchet ->
+#      junekiwi; GHCR does not redirect package namespaces, so the pull was
+#      "denied", `set -e` aborted the job, and the 30-day TTL on
+#      ipinfo.*_history drained every country_asn() lookup to ''.
+#   2. (2026-12-01) upstream deleted the project outright: github.com and GHCR
+#      return 404/denied under both namespaces. The only surviving copy was the
+#      image cached on coreams01, which the weekly docker-prune would have
+#      removed on 2026-12-06.
 #
-# Hence: pin the tag (no floating `latest` to drift under us) and alert on the
-# outcome via the node_exporter textfile metrics written below.
-MMDB_IMAGE="ghcr.io/junekiwi/mmdb-to-clickhouse:1.2.1"
+# The tool (MIT, by June, github.com/junekiwi) is now maintained at
+# https://github.com/nxthdr/mmdb-to-clickhouse, whose CI publishes
+# ghcr.io/nxthdr/mmdb-to-clickhouse:X.Y.Z from tags. 1.3.0 is the first nxthdr
+# build; before switching, its import of the real country_asn.mmdb was checked
+# row for row against 1.2.1 (identical).
+#
+# ghcr.io/nxthdr/mmdb-to-clickhouse:1.2.1 is the original upstream build,
+# mirrored unchanged (image id sha256:52863bbc...). It is the known-good
+# rollback target, and its tag must never be overwritten.
+#
+# To change the version, update all three values below together. The image id
+# is the amd64 one: `docker image inspect --format '{{ '{{.Id}}' }}' <image>`
+# on coreams01. The job writes the tarball itself after a successful pull.
+MMDB_IMAGE="ghcr.io/nxthdr/mmdb-to-clickhouse:1.3.0"
+MMDB_IMAGE_ID="sha256:7378fab613c586b7e0ea6d84d8dcf996c7c7771015a40dd166571bfcb5fde4ed"
+MMDB_IMAGE_TARBALL="/home/nxthdr/image-backups/mmdb-to-clickhouse-1.3.0.tar.gz"
 
 TEXTFILE_DIR="/var/lib/node_exporter/textfile"
 RUN_METRICS="${TEXTFILE_DIR}/ipinfo_enrichment_run.prom"
@@ -66,7 +82,34 @@ EOF
 }
 trap on_exit EXIT
 
-docker pull "$MMDB_IMAGE"
+# A registry failure must not stop the import: fall back to a local copy of
+# the exact pinned image (by image id), then to the tarball. Only fail if the
+# image is genuinely unavailable.
+if ! docker pull "$MMDB_IMAGE"; then
+  echo "WARNING: docker pull of ${MMDB_IMAGE} failed; trying local copies"
+  if [ "$(docker image inspect --format '{{ '{{.Id}}' }}' "$MMDB_IMAGE" 2>/dev/null)" != "$MMDB_IMAGE_ID" ]; then
+    if [ -s "$MMDB_IMAGE_TARBALL" ]; then
+      gunzip -c "$MMDB_IMAGE_TARBALL" | docker load
+    fi
+    if docker image inspect "$MMDB_IMAGE_ID" >/dev/null 2>&1; then
+      docker tag "$MMDB_IMAGE_ID" "$MMDB_IMAGE"
+    else
+      echo "ERROR: cannot pull ${MMDB_IMAGE} and no local copy of ${MMDB_IMAGE_ID} exists"
+      exit 1
+    fi
+  fi
+  echo "Using local image ${MMDB_IMAGE_ID}"
+elif [ ! -s "$MMDB_IMAGE_TARBALL" ]; then
+  # Keep an offline copy of the pinned image: docker-prune removes the local
+  # one weekly, and the registry has already failed us twice. Best effort.
+  mkdir -p "$(dirname "$MMDB_IMAGE_TARBALL")"
+  if docker save "$MMDB_IMAGE" | gzip > "${MMDB_IMAGE_TARBALL}.tmp"; then
+    mv -f "${MMDB_IMAGE_TARBALL}.tmp" "$MMDB_IMAGE_TARBALL"
+  else
+    rm -f "${MMDB_IMAGE_TARBALL}.tmp"
+    echo "WARNING: could not save ${MMDB_IMAGE} to ${MMDB_IMAGE_TARBALL}"
+  fi
+fi
 
 # Ensure ipinfo database exists
 docker exec clickhouse clickhouse-client -q "CREATE DATABASE IF NOT EXISTS ipinfo"
