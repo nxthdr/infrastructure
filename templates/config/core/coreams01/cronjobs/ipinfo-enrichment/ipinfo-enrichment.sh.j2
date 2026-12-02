@@ -17,17 +17,22 @@ CLICKHOUSE_DSN="clickhouse://localhost:9000/ipinfo"
 #      image cached on coreams01, which the weekly docker-prune would have
 #      removed on 2026-12-06.
 #
-# The image (MIT, by June, github.com/junekiwi) is now mirrored, byte-for-byte from that
-# cache, at ghcr.io/nxthdr/mmdb-to-clickhouse:1.2.1
-#   (registry digest sha256:d42a31cc7a009731e17bd5f88b9befae8b1e8f551320afde229592f43370a588,
-#    image id sha256:52863bbc13d970a91a5924f08463af426054e0ee3c77d05062235d2be7e76185).
-# Never overwrite that tag. The source now lives at
-# https://github.com/nxthdr/mmdb-to-clickhouse (full original history; its CI
-# publishes :main and new X.Y.Z tags). A docker-save tarball is kept on the
-# host as a last resort, and the outcome is alerted on via the textfile metrics written below.
-MMDB_IMAGE="ghcr.io/nxthdr/mmdb-to-clickhouse:1.2.1"
-MMDB_IMAGE_ID="sha256:52863bbc13d970a91a5924f08463af426054e0ee3c77d05062235d2be7e76185"
-MMDB_IMAGE_TARBALL="/home/nxthdr/image-backups/mmdb-to-clickhouse-1.2.1.tar.gz"
+# The tool (MIT, by June, github.com/junekiwi) is now maintained at
+# https://github.com/nxthdr/mmdb-to-clickhouse, whose CI publishes
+# ghcr.io/nxthdr/mmdb-to-clickhouse:X.Y.Z from tags. 1.3.0 is the first nxthdr
+# build; before switching, its import of the real country_asn.mmdb was checked
+# row for row against 1.2.1 (identical).
+#
+# ghcr.io/nxthdr/mmdb-to-clickhouse:1.2.1 is the original upstream build,
+# mirrored unchanged (image id sha256:52863bbc...). It is the known-good
+# rollback target, and its tag must never be overwritten.
+#
+# To change the version, update all three values below together. The image id
+# is the amd64 one: `docker image inspect --format '{{ '{{.Id}}' }}' <image>`
+# on coreams01. The job writes the tarball itself after a successful pull.
+MMDB_IMAGE="ghcr.io/nxthdr/mmdb-to-clickhouse:1.3.0"
+MMDB_IMAGE_ID="sha256:7378fab613c586b7e0ea6d84d8dcf996c7c7771015a40dd166571bfcb5fde4ed"
+MMDB_IMAGE_TARBALL="/home/nxthdr/image-backups/mmdb-to-clickhouse-1.3.0.tar.gz"
 
 TEXTFILE_DIR="/var/lib/node_exporter/textfile"
 RUN_METRICS="${TEXTFILE_DIR}/ipinfo_enrichment_run.prom"
@@ -94,6 +99,16 @@ if ! docker pull "$MMDB_IMAGE"; then
     fi
   fi
   echo "Using local image ${MMDB_IMAGE_ID}"
+elif [ ! -s "$MMDB_IMAGE_TARBALL" ]; then
+  # Keep an offline copy of the pinned image: docker-prune removes the local
+  # one weekly, and the registry has already failed us twice. Best effort.
+  mkdir -p "$(dirname "$MMDB_IMAGE_TARBALL")"
+  if docker save "$MMDB_IMAGE" | gzip > "${MMDB_IMAGE_TARBALL}.tmp"; then
+    mv -f "${MMDB_IMAGE_TARBALL}.tmp" "$MMDB_IMAGE_TARBALL"
+  else
+    rm -f "${MMDB_IMAGE_TARBALL}.tmp"
+    echo "WARNING: could not save ${MMDB_IMAGE} to ${MMDB_IMAGE_TARBALL}"
+  fi
 fi
 
 # Ensure ipinfo database exists
