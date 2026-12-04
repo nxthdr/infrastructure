@@ -245,6 +245,11 @@ resource "docker_container" "tailscale" {
   env = [
     "TS_AUTHKEY=${var.headscale_authkey}",
     "TS_STATE_DIR=/var/lib/tailscale",
+    # Reuse the saved login and prefs on restart instead of re-running
+    # `tailscale up`, which refuses to start when the saved prefs (e.g. a
+    # manual `tailscale set`) differ from these flags: ixpfra01 crash-looped
+    # on that after a reboot, and each loop churned tailscale0 under BIRD.
+    "TS_AUTH_ONCE=true",
     "TS_HOSTNAME=${var.hostname}",
     "TS_EXTRA_ARGS=--login-server=https://headscale.nxthdr.dev --advertise-tags=tag:ixp",
     "TS_USERSPACE=false",
