@@ -1,0 +1,79 @@
+# ansible-playbook -i inventory/ playbooks/install-openssh-backports.yml --limit <host>
+#
+# Post-quantum SSH host keys. OpenSSH 10.6 added the hybrid
+# `ssh-mldsa44-ed25519` host key type; Debian 13 ships 10.0, so on trixie hosts
+# install OpenSSH from trixie-backports. The package's postinst generates the
+# new host key, and sshd serves it next to the existing ones (clients that do
+# not know the type keep using ed25519). Key exchange is already post-quantum
+# hybrid on every host (mlkem768x25519 from OpenSSH 10.0, sntrup761x25519 on 9.x).
+#
+# Hosts on other releases are skipped: bookworm-backports stops at 10.0 and
+# coreams01 runs Ubuntu 24.04 (9.6).
+#
+# Restarting sshd keeps established sessions. Roll out with --limit, one host
+# first.
+---
+- hosts: core, ixp, vlt
+  become: yes
+  tasks:
+  - name: Skip hosts that are not on Debian 13
+    ansible.builtin.meta: end_host
+    when: ansible_distribution != 'Debian' or ansible_distribution_release != 'trixie'
+
+  - name: Enable trixie-backports
+    ansible.builtin.copy:
+      dest: /etc/apt/sources.list.d/backports.list
+      content: "deb http://deb.debian.org/debian trixie-backports main\n"
+      mode: "0644"
+
+  # A separate step: apt checks default_release before it refreshes the cache,
+  # so on the first run it would not know trixie-backports yet.
+  - name: Update the apt cache
+    ansible.builtin.apt:
+      update_cache: yes
+
+  - name: Install OpenSSH from trixie-backports
+    ansible.builtin.apt:
+      name: [openssh-server, openssh-client, openssh-sftp-server]
+      default_release: trixie-backports
+      state: latest
+
+  - name: Let unattended-upgrades update the backported packages
+    # Backports have pin priority 100, so this only upgrades packages that are
+    # already installed from backports (OpenSSH), never pulls new ones in.
+    ansible.builtin.copy:
+      dest: /etc/apt/apt.conf.d/53nxthdr-backports
+      content: |
+        Unattended-Upgrade::Origins-Pattern {
+                "origin=Debian Backports,codename=${distro_codename}-backports";
+        };
+      mode: "0644"
+
+  - name: Generate missing host keys
+    ansible.builtin.command: ssh-keygen -A
+    register: keygen
+    changed_when: "'generating new host keys' in keygen.stdout"
+    notify: Restart ssh
+
+  - name: Check the sshd configuration
+    ansible.builtin.command: sshd -t
+    changed_when: false
+
+  handlers:
+  - name: Restart ssh
+    ansible.builtin.systemd_service:
+      name: ssh
+      state: restarted
+
+- hosts: core, ixp, vlt
+  become: yes
+  tasks:
+  - name: Skip hosts that are not on Debian 13
+    ansible.builtin.meta: end_host
+    when: ansible_distribution != 'Debian' or ansible_distribution_release != 'trixie'
+
+  - name: Check that sshd serves the ML-DSA host key
+    ansible.builtin.shell: ssh-keyscan -t ssh-mldsa44-ed25519 {{ ansible_host }} 2>/dev/null
+    register: scan
+    changed_when: false
+    failed_when: "'ssh-mldsa44-ed25519' not in scan.stdout"
