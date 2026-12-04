@@ -166,7 +166,9 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 **Process:**
 - Runs `playbooks/sync-wireguard.yml` with sudo (requires BECOME password)
 - Deploys the rendered `.rendered/{hostname}/wireguard/*.conf` (rendered from `templates/config/{core,ixp}/{hostname}/wireguard/`) → `/etc/wireguard/`
-- Restarts `wg-quick@wg0` and `wg-quick@wg1` services
+- Restarts `wg-quick@<iface>` only for the interfaces that host has a rendered config for (live tunnel: coreams01 `wg0` ↔ ixpfra01 `wg0`; coreams01 `wg1` ↔ ixpams01 is parked with the AMS experiment)
+- Each tunnel has a `PresharedKey` (`wireguard.psk.*` in the vault): post-quantum hardening of the Curve25519-only handshake. Both ends must get the same key, so deploy both ends together
+- `sudo -n true` works on these hosts, so `--ask-become-pass` is optional. Use `--limit` to keep ixpams01 (experiment host) out
 - Targets: core, ixp groups
 
 ## Certificate Management

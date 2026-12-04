@@ -5,19 +5,16 @@
   tasks:
   - name: Copy WireGuard configuration files
     ansible.builtin.copy:
-      src: "{{ item.src }}"
+      src: "{{ item }}"
       dest: /etc/wireguard/
       mode: '0600'
     with_fileglob: "{{ base_dir }}/.rendered/{{ inventory_hostname }}/wireguard/*.conf"
 
-  - name: Enable and restart wg0
+  # Restart only the interfaces this host has a rendered config for
+  # (ixpams01/ixpfra01 have wg0 only; other ixp hosts have no tunnel).
+  - name: Enable and restart WireGuard interfaces
     ansible.builtin.systemd_service:
-      name: wg-quick@wg0.service
+      name: "wg-quick@{{ item | basename | regex_replace('\\.conf$', '') }}.service"
       state: restarted
       enabled: true
-
-  - name: Enable and restart wg1
-    ansible.builtin.systemd_service:
-      name: wg-quick@wg1.service
-      state: restarted
-      enabled: true
+    with_fileglob: "{{ base_dir }}/.rendered/{{ inventory_hostname }}/wireguard/*.conf"
