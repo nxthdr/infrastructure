@@ -756,12 +756,10 @@ resource "docker_container" "saimiris_gateway" {
   command = [
     "--address", "[2a06:de00:50:cafe:10::114]:8080",
     "--agent-key", var.saimiris_agent_key,
-    "--kafka-brokers", "redpanda.nxthdr.dev:9092",
+    # Internal backend listener, like risotto and pesto: never leaves the host.
+    "--kafka-brokers", "[2a06:de00:50:cafe:10::103]:9092",
     "--kafka-topic", "saimiris-probes",
-    "--kafka-auth-protocol", "SASL_PLAINTEXT",
-    "--kafka-sasl-username", var.saimiris_redpanda_username,
-    "--kafka-sasl-password", var.saimiris_redpanda_password,
-    "--kafka-sasl-mechanism", "SCRAM-SHA-512",
+    "--kafka-auth-protocol", "PLAINTEXT",
     "--auth0-jwks-uri", "https://dev-zk3qmxl3o0m8lvk3.eu.auth0.com/.well-known/jwks.json",
     "--auth0-issuer", "https://dev-zk3qmxl3o0m8lvk3.eu.auth0.com/",
     "--database-url", "postgresql://[2a06:de00:50:cafe:10::116]:5432/saimiris?user=${var.postgresql_username}&password=${var.postgresql_password}&sslmode=disable",
