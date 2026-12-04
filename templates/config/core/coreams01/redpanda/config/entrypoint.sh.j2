@@ -17,10 +17,11 @@ $rpkcmd security user create {{ redpanda.superuser.username }}  -p '{{ redpanda.
 $rpkcmd cluster config set enable_sasl true
 
 # Create Saimiris user and grant it access to the cluster and the `saimiris-replies` topic
-aclcmd="/usr/bin/rpk -X brokers=redpanda.nxthdr.dev:9093 -X tls.enabled=true -X tls.ca=/etc/redpanda/tls/ca.crt"
-# Users go through the admin API (backend address). ACLs go through the Kafka API
-# over the TLS listener: by hostname, since a bare IPv6 broker address makes rpk
-# build an unparsable schema-registry URL and the ACL commands fail.
+# Users go through the admin API (backend address); ACLs through the Kafka API on
+# the TLS listener. registry.hosts must be explicit: otherwise rpk derives it from
+# the first kafka_api address in redpanda.yaml, a bare IPv6 address it brackets
+# twice ("[[...]]:8081"), and every ACL command fails before doing anything.
+aclcmd="/usr/bin/rpk -X brokers=redpanda.nxthdr.dev:9093 -X tls.enabled=true -X tls.ca=/etc/redpanda/tls/ca.crt -X registry.hosts=127.0.0.1:8081"
 $rpkcmd security user create {{ redpanda.saimiris.username }} -p '{{ redpanda.saimiris.password }}' --mechanism SCRAM-SHA-512
 $aclcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --cluster -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
 $aclcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --topic saimiris-probes -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
