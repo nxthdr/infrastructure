@@ -46,9 +46,10 @@
         apply_rule 2a06:de00:50:cafe:100::a tcp 80
         apply_rule 2a06:de00:50:cafe:100::a tcp 443
 
-        # redpanda/Kafka (cafe:100::b): Kafka broker
-        apply_rule 2a06:de00:50:cafe:100::b tcp 9092
-        apply_rule 2a06:de00:50:cafe:100::b tcp 9093  # Kafka over TLS (dmz_tls)
+        # redpanda/Kafka (cafe:100::b): Kafka over TLS (dmz_tls) only
+        apply_rule 2a06:de00:50:cafe:100::b tcp 9093
+        # Plaintext Kafka (9092) was retired 2026-12: make sure the old rule is gone.
+        ip6tables -t raw -D PREROUTING -d 2a06:de00:50:cafe:100::b -p tcp --dport 9092 -j ACCEPT 2>/dev/null || true
 
         # risotto BMP collector (cafe:100::c): BMP protocol
         apply_rule 2a06:de00:50:cafe:100::c tcp 4000

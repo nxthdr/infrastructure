@@ -17,10 +17,13 @@ $rpkcmd security user create {{ redpanda.superuser.username }}  -p '{{ redpanda.
 $rpkcmd cluster config set enable_sasl true
 
 # Create Saimiris user and grant it access to the cluster and the `saimiris-replies` topic
-rpkcmd="/usr/bin/rpk -X brokers=2a06:de00:50:cafe:100::b"
+aclcmd="/usr/bin/rpk -X brokers=redpanda.nxthdr.dev:9093 -X tls.enabled=true -X tls.ca=/etc/redpanda/tls/ca.crt"
+# Users go through the admin API (backend address). ACLs go through the Kafka API
+# over the TLS listener: by hostname, since a bare IPv6 broker address makes rpk
+# build an unparsable schema-registry URL and the ACL commands fail.
 $rpkcmd security user create {{ redpanda.saimiris.username }} -p '{{ redpanda.saimiris.password }}' --mechanism SCRAM-SHA-512
-$rpkcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --cluster -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
-$rpkcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --topic saimiris-probes -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
-$rpkcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --topic saimiris-replies -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
-$rpkcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --group saimiris-agent --resource-pattern-type prefixed -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
+$aclcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --cluster -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
+$aclcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --topic saimiris-probes -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
+$aclcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --topic saimiris-replies -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
+$aclcmd security acl create --allow-principal User:{{ redpanda.saimiris.username }} --operation all --group saimiris-agent --resource-pattern-type prefixed -X user={{ redpanda.superuser.username }} -X pass='{{ redpanda.superuser.password }}' -X sasl.mechanism=SCRAM-SHA-512
 fg %1

@@ -190,8 +190,10 @@ the saimiris config).
 - The listener is advertised as `redpanda.nxthdr.dev` (not the IP) because
   clients check the certificate against the advertised name
 - Port 9093 is opened in `playbooks/install-core-firewall.yml`
-- `dmz` (9092, SASL_PLAINTEXT) stays until every agent has moved to 9093, then
-  remove it from `redpanda.yaml` and the firewall
+- It is the **only** public Kafka listener: the plaintext `dmz` listener (9092)
+  was removed in 2026-12. saimiris-gateway, risotto and pesto use the internal
+  `backend` listener (`[2a06:de00:50:cafe:10::103]:9092`, no auth, host-local);
+  the VLT agents and saimprowler use `redpanda.nxthdr.dev:9093` with `SASL_SSL`
 
 **Workflow for new proxied services:**
 1. Update proxy configuration in templates
