@@ -187,8 +187,9 @@ ssh nxthdr@ams01.ixp.infra.nxthdr.dev 'ping6 -c3 2001:7f8:13::a500:9434:1'  # ->
 
     All Google IPv6 is therefore unreachable from both hosts. Check with
     `ip -6 route show | grep "dev ens19"` and trace an origin with
-    `birdc show route for <addr> all`. These belong to the hand-managed
-    ixpams01/ixpams02 experiment, so confirm before deleting.
+    `birdc show route for <addr> all`. They belonged to the hand-managed
+    ixpams01/ixpams02 experiment and were runtime-only: the 2026-12-04
+    reboots that ended it cleared them.
 
 ### FogIXP route server RS1 pulled from service (2026-08-30)
 
