@@ -168,6 +168,15 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 - `sudo -n true` works on these hosts, so `--ask-become-pass` is optional. Use `--limit` to deploy one tunnel at a time
 - Targets: core, ixp groups
 
+### SSH host keys (post-quantum)
+`playbooks/install-openssh-backports.yml` installs OpenSSH from trixie-backports
+on the **Debian 13** hosts (VLT, ixpcdg01/02) and serves the hybrid
+`ssh-mldsa44-ed25519` host key next to the existing ones. Other hosts are
+skipped: bookworm-backports stops at 10.0, and coreams01 runs Ubuntu 24.04
+(9.6). Key exchange is post-quantum hybrid on every host already
+(`mlkem768x25519` from OpenSSH 10.0, `sntrup761x25519` on 9.x). unattended-upgrades is allowed to update the backported packages
+(`53nxthdr-backports`). New Debian 13 hosts: run it with `--limit <host>`.
+
 ## Certificate Management
 
 **Process:**
