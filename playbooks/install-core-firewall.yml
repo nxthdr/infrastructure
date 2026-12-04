@@ -48,6 +48,7 @@
 
         # redpanda/Kafka (cafe:100::b): Kafka broker
         apply_rule 2a06:de00:50:cafe:100::b tcp 9092
+        apply_rule 2a06:de00:50:cafe:100::b tcp 9093  # Kafka over TLS (dmz_tls)
 
         # risotto BMP collector (cafe:100::c): BMP protocol
         apply_rule 2a06:de00:50:cafe:100::c tcp 4000

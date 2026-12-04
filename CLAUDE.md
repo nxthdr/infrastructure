@@ -177,6 +177,22 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 - `proxy` (IPv6) container generates Let's Encrypt certificates via Caddy
 - Certificates are automatically available to both proxy containers
 
+**Exception: Redpanda's public TLS listener (`dmz_tls`, port 9093)** uses a
+**private CA**, not Let's Encrypt. `redpanda.nxthdr.dev` resolves to Redpanda's
+own dmz address (`cafe:100::b`), so Caddy cannot answer an HTTP challenge for it,
+and every client is ours anyway: the VLT agents pin the CA (`auth_ssl_ca_pem` in
+the saimiris config).
+- CA cert/key, server cert/key: `redpanda.tls.*` in the vault, rendered to
+  `/home/nxthdr/redpanda/config/tls/` (`*.key` files are rendered 0600)
+- Server cert: SAN `redpanda.nxthdr.dev`, P-384, **expires 2031-12-03**. To
+  reissue, sign a new one with `redpanda.tls.ca_key`, update the vault, sync,
+  `docker restart redpanda`
+- The listener is advertised as `redpanda.nxthdr.dev` (not the IP) because
+  clients check the certificate against the advertised name
+- Port 9093 is opened in `playbooks/install-core-firewall.yml`
+- `dmz` (9092, SASL_PLAINTEXT) stays until every agent has moved to 9093, then
+  remove it from `redpanda.yaml` and the firewall
+
 **Workflow for new proxied services:**
 1. Update proxy configuration in templates
 2. Run `make apply` - deploys config and generates certificates automatically
