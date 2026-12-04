@@ -1,0 +1,33 @@
+# ansible-playbook -i inventory/ playbooks/install-unattended-upgrades.yml [--limit <hosts>]
+#
+# Daily automatic updates from Debian stable and Debian security on the IXP
+# hosts, which had none (some had not been updated for over a year).
+# Never reboots: a reboot drops the host's BGP sessions, so kernel updates are
+# applied by rebooting by hand, one host at a time (check
+# /var/run/reboot-required). Docker comes from its own repo and is not in the
+# default origins, so the daemon (and every container) is never restarted by this.
+---
+- hosts: ixp
+  become: yes
+  tasks:
+  - name: Install unattended-upgrades
+    ansible.builtin.apt:
+      name: [unattended-upgrades, apt-listchanges]
+      state: present
+      update_cache: yes
+
+  - name: Enable the daily package list refresh and unattended upgrade
+    ansible.builtin.copy:
+      dest: /etc/apt/apt.conf.d/20auto-upgrades
+      mode: '0644'
+      content: |
+        APT::Periodic::Update-Package-Lists "1";
+        APT::Periodic::Unattended-Upgrade "1";
+
+  - name: Never reboot automatically
+    ansible.builtin.copy:
+      dest: /etc/apt/apt.conf.d/52nxthdr-unattended-upgrades
+      mode: '0644'
+      content: |
+        // A reboot drops this host's BGP sessions: done by hand, one host at a time.
+        Unattended-Upgrade::Automatic-Reboot "false";
