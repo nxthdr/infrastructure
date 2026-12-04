@@ -126,14 +126,11 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 - For **both IXP and VLT servers**: copies the **rendered** config `.rendered/{hostname}/bird/bird.conf` → `/etc/bird/bird.conf` (and `peerlab.conf` if present), then reloads BIRD. Both groups' configs are Jinja2 templates under `templates/config/{ixp,vlt}/...`.
 - Core BIRD is **not** managed by `sync-bird` (the playbook only targets `ixp, vlt`). `sync-config` rsyncs the rendered core config to `/home/nxthdr/bird/`, but applying it to `/etc/bird/bird.conf` on coreams01 is manual (`sudo cp` + `sudo birdc configure`).
 
-> ⚠️ **ixpams01 / ixpams02 experiment:** these two hosts currently run hand-managed experiment configs in their live `/etc/bird/bird.conf` that diverge from the repo templates (they announce `2a06:de00:58::/47`). Because `sync-bird` deploys from `.rendered/`, running `make sync-bird` against them would **overwrite the experiment** — do not, until it ends. See the guard headers in those templates.
-
 > ⚠️ **`sync-bird` blast radius is `ixp` + `vlt`, and it deploys from `.rendered/`,
 > not from the templates.** The playbook is `hosts: ixp, vlt` with no limit, so it
 > pushes to *every* IXP and VLT host in one run, whatever each host actually needs.
 > That makes a stale or hand-edited `.rendered/` on any operator's laptop a
-> fleet-wide hazard, in both directions: it can overwrite the AMS experiment, and
-> it can overwrite the VLT fleet with an IXP config.
+> fleet-wide hazard: it can overwrite the VLT fleet with an IXP config.
 >
 > **Incident 2026-09-02:** a sync from a working copy carrying an IXP-flavoured
 > config replaced `/etc/bird/bird.conf` on all three VLT hosts. The live
@@ -166,9 +163,9 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 **Process:**
 - Runs `playbooks/sync-wireguard.yml` with sudo (requires BECOME password)
 - Deploys the rendered `.rendered/{hostname}/wireguard/*.conf` (rendered from `templates/config/{core,ixp}/{hostname}/wireguard/`) → `/etc/wireguard/`
-- Restarts `wg-quick@<iface>` only for the interfaces that host has a rendered config for (live tunnel: coreams01 `wg0` ↔ ixpfra01 `wg0`; coreams01 `wg1` ↔ ixpams01 is parked with the AMS experiment)
+- Restarts `wg-quick@<iface>` only for the interfaces that host has a rendered config for (tunnels: coreams01 `wg0` ↔ ixpfra01 `wg0`, coreams01 `wg1` ↔ ixpams01 `wg0`)
 - Each tunnel has a `PresharedKey` (`wireguard.psk.*` in the vault): post-quantum hardening of the Curve25519-only handshake. Both ends must get the same key, so deploy both ends together
-- `sudo -n true` works on these hosts, so `--ask-become-pass` is optional. Use `--limit` to keep ixpams01 (experiment host) out
+- `sudo -n true` works on these hosts, so `--ask-become-pass` is optional. Use `--limit` to deploy one tunnel at a time
 - Targets: core, ixp groups
 
 ## Certificate Management

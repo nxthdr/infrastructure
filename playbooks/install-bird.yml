@@ -12,7 +12,7 @@
   # `password`) is a syntax error on 2.16.1.
   # A host can be pinned with a `bird_version` host var in inventory; every
   # host still on 2.16.1 is pinned there with the reason (1 GB VLTs cannot fit
-  # BIRD 3's ROA aux tables, the AMS hosts run an experiment). It has to be
+  # BIRD 3's ROA aux tables). It has to be
   # read through `bird_release`, because a play var named `bird_version`
   # would override the inventory value.
   vars:

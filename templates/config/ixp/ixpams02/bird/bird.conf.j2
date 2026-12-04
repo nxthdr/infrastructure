@@ -1,10 +1,3 @@
-# ⚠️  EXPERIMENT IN PROGRESS — DO NOT DEPLOY THIS TEMPLATE TO ixpams02.
-# ixpams02 currently runs a hand-managed experiment config in its live
-# /etc/bird/bird.conf that DIVERGES from this template. `make sync-bird`
-# copies .rendered/ixpams02/bird/bird.conf over the live file and reloads
-# BIRD, so running it would OVERWRITE the experiment. Do not sync-bird
-# ixpams01/ixpams02 until the experiment ends.
-
 router id 193.148.248.238;
 
 # Peering Course - Dynamic BGP for peerlab participants
@@ -30,12 +23,6 @@ protocol kernel {
 protocol static tailscale_ipv4 {
   ipv4;
   route 100.64.0.0/10 via "tailscale0";
-}
-
-# Static routes
-protocol static AnnIIJ {
-    ipv4;
-    route 147.28.10.0/23 reject;
 }
 
 # RPKI
@@ -69,60 +56,4 @@ function is_rpki_invalid () -> bool {
 filter ImportFilter {
     if is_rpki_invalid() then reject;
     accept;
-}
-
-# Export filters
-# 147.28.10.0/23  - Internet Initiative Japan, Inc.
-filter ExportFilter {
-    if (net ~ [ 147.28.10.0/23 ]) then {
-        bgp_path.delete([64512..65534, 4200000000..4294967294]);
-        accept;
-    } else reject;
-}
-
-# Peers
-## NL-IX RSv4
-protocol bgp NLIXRS1v4  {
-    local 193.239.119.128 as 9434;
-    neighbor 193.239.116.255 as 34307;
-    ipv4 {
-        import table on;
-        import keep filtered;
-        import filter ImportFilter;
-        export filter ExportFilter;
-    };
-}
-
-protocol bgp NLIXRS2v4  {
-    local 193.239.119.128 as 9434;
-    neighbor 193.239.117.0 as 34307;
-    ipv4 {
-        import table on;
-        import keep filtered;
-        import filter ImportFilter;
-        export filter ExportFilter;
-    };
-}
-
-## NL-IX RSv6
-protocol bgp NLIXRS1v6  {
-    local 2001:7f8:13::a500:9434:1 as 9434;
-    neighbor 2001:7f8:13::a503:4307:1 as 34307;
-    ipv6 {
-        import table on;
-        import keep filtered;
-        import filter ImportFilter;
-        export none;
-    };
-}
-
-protocol bgp NLIXRS2v6  {
-    local 2001:7f8:13::a500:9434:1 as 9434;
-    neighbor 2001:7f8:13::a503:4307:2 as 34307;
-    ipv6 {
-        import table on;
-        import keep filtered;
-        import filter ImportFilter;
-        export none;
-    };
 }
