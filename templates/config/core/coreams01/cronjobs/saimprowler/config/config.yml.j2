@@ -1,7 +1,10 @@
 kafka:
-  brokers: "redpanda.nxthdr.dev:9092"
+  # TLS listener (dmz_tls), private CA pinned. Same as the VLT agents.
+  brokers: "redpanda.nxthdr.dev:9093"
 
-  auth_protocol: SASL_PLAINTEXT
+  auth_protocol: SASL_SSL
+  auth_ssl_ca_pem: |
+    {{ redpanda.tls.ca_cert | indent(4) }}
   auth_sasl_username: "{{ redpanda.saimiris.username }}"
   auth_sasl_password: "{{ redpanda.saimiris.password }}"
   auth_sasl_mechanism: SCRAM-SHA-512

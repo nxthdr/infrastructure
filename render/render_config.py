@@ -46,6 +46,9 @@ def render_template(template_path, output_path, context, jinja_env, base_templat
         print(f"  Rendered: {template_path.name} -> {output_path}")
         if output_path.suffix == ".sh":
             set_executable(output_path)
+        if output_path.suffix == ".key":
+            # Private keys: owner-only. rsync preserves the mode on the host.
+            os.chmod(output_path, 0o600)
     except jinja2.exceptions.UndefinedError as e:
         print(
             f"Error rendering {template_path.name} ({template_rel_path}): Undefined variable - {e}",
