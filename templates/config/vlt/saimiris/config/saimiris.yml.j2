@@ -20,9 +20,13 @@ gateway:
   agent_secret: "{{ saimiris.agent_secret }}"
 
 kafka:
-  brokers: "redpanda.nxthdr.dev:9092"
+  # TLS listener (dmz_tls). Needs saimiris with SASL_SSL support (nxthdr/saimiris#86).
+  brokers: "redpanda.nxthdr.dev:9093"
 
-  auth_protocol: SASL_PLAINTEXT
+  auth_protocol: SASL_SSL
+  # Pin the private Redpanda CA rather than trusting the system store.
+  auth_ssl_ca_pem: |
+    {{ redpanda.tls.ca_cert | indent(4) }}
   auth_sasl_username: "{{ redpanda.saimiris.username }}"
   auth_sasl_password: "{{ redpanda.saimiris.password }}"
   auth_sasl_mechanism: SCRAM-SHA-512
