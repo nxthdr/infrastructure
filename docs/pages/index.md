@@ -45,7 +45,7 @@ This repository contains all the configuration, automation, and documentation ne
 
 ### Probing Servers
 
-Vultr instances for active measurements. The list of active probing servers changes frequently — see [`inventory/inventory.yml`](../../inventory/inventory.yml) for the current set of `vlt` hosts.
+Vultr instances for active measurements. The list of active probing servers changes frequently — see [`inventory/inventory.yml`](https://github.com/nxthdr/infrastructure/blob/main/inventory/inventory.yml) for the current set of `vlt` hosts.
 
 ## Contributing
 

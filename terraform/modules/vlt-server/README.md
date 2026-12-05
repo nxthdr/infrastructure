@@ -11,7 +11,7 @@ This module provisions a Vultr server and associated Porkbun DNS records for NXT
 
 ## Usage
 
-This module is called automatically by the `vlt-infrastructure.tf` file, which reads from `inventory.yml`.
+This module is called by `terraform/vlt-infrastructure.tf` (`module "vlt_server"`, one instance per host) from `local.vlt_servers`. That local is generated in `terraform/vlt.tf` by `render/render_terraform.py` from `inventory/inventory.yml`, so add or remove hosts in the inventory, not here.
 
 ### Manual Usage (if needed)
 
@@ -25,7 +25,7 @@ module "vlt_server" {
 
   # Optional overrides
   plan         = "vc2-1c-1gb"
-  os_id        = 1743  # Ubuntu 22.04 LTS
+  os_id        = 2625  # Debian 13 x64 (trixie), the module default
 }
 ```
 
@@ -41,6 +41,9 @@ module "vlt_server" {
 | enable_ipv6 | Enable IPv6 on the server | bool | true | no |
 | porkbun_domain | Base domain for DNS records | string | "nxthdr.dev" | no |
 | dns_subdomain | DNS subdomain pattern | string | "vlt.infra" | no |
+| tags | Tags to apply to the server | list(string) | ["nxthdr", "vlt", "automated"] | no |
+| ddos_protection | Enable DDoS protection | bool | false | no |
+| activation_email | Send activation email | bool | false | no |
 
 ## Outputs
 
@@ -53,8 +56,12 @@ module "vlt_server" {
 | v6_main_ip | Primary IPv6 address |
 | v6_network | IPv6 network |
 | v6_network_size | IPv6 network size |
+| internal_ip | Internal IP address |
 | region | Vultr region |
 | status | Server status |
+| power_status | Server power status |
+| gateway_v4 | IPv4 gateway |
+| netmask_v4 | IPv4 netmask |
 
 ## DNS Records
 

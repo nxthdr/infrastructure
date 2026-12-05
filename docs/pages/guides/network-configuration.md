@@ -6,6 +6,16 @@ This guide covers BIRD (BGP routing) and WireGuard (VPN) configuration managemen
 
 BIRD is used for BGP routing on core, IXP, and VLT servers to announce AS215011 routes.
 
+How it runs depends on the group:
+
+| Group | BIRD runs as | Restart | Logs |
+|---|---|---|---|
+| IXP (all hosts, `bird_image:` in the inventory) | the Terraform-managed `bird` Docker container (`ghcr.io/nxthdr/bird`) | `docker restart bird` | `docker logs bird` |
+| VLT | native binary under the systemd `bird.service` | `sudo systemctl restart bird` | `sudo journalctl -u bird` |
+| Core | native binary under systemd, managed by hand | `sudo systemctl restart bird` | `sudo journalctl -u bird` |
+
+On IXP hosts there is no native `bird` binary and no `bird.service`. `/usr/local/sbin/birdc` is a wrapper around `docker exec bird birdc`, so `sudo birdc ...` works the same everywhere. Check that BIRD is running with `pgrep -x bird`. The cutover and rollback procedure is in `playbooks/install-bird-docker.yml`.
+
 ### Configuration Files
 
 BIRD configurations are Jinja2 templates under `templates/config/{group}/.../bird/`:
@@ -17,7 +27,7 @@ templates/config/
 │   ├── bird.conf.j2
 │   └── peerlab.conf.j2                    # optional, present on some IXP hosts
 ├── vlt/bird/bird.conf.j2                  # shared across all VLT hosts
-└── shared/bird/bird.service              # systemd unit (all hosts)
+└── shared/bird/bird.service              # systemd unit (installed by sync-bird on VLT hosts only)
 ```
 
 !!! note "Templated and rendered"
@@ -33,12 +43,17 @@ templates/config/
    vim templates/config/ixp/ixpams01/bird/bird.conf.j2
    ```
 
-2. **Render and sync to the servers**:
+2. **Render, then sync to the servers**:
    ```bash
+   make render-config
    make sync-bird
    ```
 
-   This renders the templates and runs `playbooks/sync-bird.yml` against the **`ixp` and `vlt`** groups (prompts for your BECOME / sudo password).
+   `make sync-bird` does not render: it copies whatever is in `.rendered/`, so run `make render-config` first. It runs `playbooks/sync-bird.yml` against every host in the **`ixp` and `vlt`** groups (prompts for your BECOME / sudo password). To deploy to one host or group only, run the playbook with a limit:
+   ```bash
+   ansible-playbook -i inventory/ -e "base_dir=$(pwd)" -e @secrets/secrets.yml \
+     --vault-password-file .password playbooks/sync-bird.yml --limit <host>
+   ```
 
    !!! warning "Core BIRD is manual"
        `sync-bird` does **not** target `coreams01`. `make sync-config` rsyncs the rendered core config to `/home/nxthdr/bird/`, but applying it to `/etc/bird/bird.conf` and reloading is a manual step on the core host (`sudo cp` + `sudo birdc configure`).
@@ -57,9 +72,8 @@ The `sync-bird` playbook (`playbooks/sync-bird.yml`):
 1. Creates the `/etc/bird` directory
 2. Copies the rendered `.rendered/{hostname}/bird/bird.conf` → `/etc/bird/bird.conf`
 3. Copies the rendered `peerlab.conf` if it exists
-4. Copies `templates/config/shared/bird/bird.service` → systemd
-5. Reloads the systemd daemon
-6. Enables and reloads the BIRD service
+4. On hosts **without** `bird_image` (VLT): copies `templates/config/shared/bird/bird.service` → systemd, reloads the systemd daemon, then enables and reloads the BIRD service
+5. On hosts **with** `bird_image` (IXP): runs `birdc configure` through the wrapper (`/etc/bird` is bind-mounted into the container), and fails if BIRD does not report a reconfiguration
 
 **Target hosts**: `ixp`, `vlt` (not `core` — see the warning above)
 
@@ -86,14 +100,15 @@ sudo birdc show route
 sudo birdc configure
 ```
 
-**Restart BIRD service**:
+**Restart BIRD**:
 ```bash
-sudo systemctl restart bird
+docker restart bird            # IXP hosts (BIRD in Docker)
+sudo systemctl restart bird    # VLT and core
 ```
 
 ## WireGuard Configuration
 
-WireGuard VPN tunnels connect IXP servers to the core server.
+WireGuard VPN tunnels connect two IXP servers to the core server: ixpfra01 (`wg0`) ↔ coreams01 `wg0`, and ixpams01 (`wg0`) ↔ coreams01 `wg1`. ixpams02, ixpcdg01 and ixpcdg02 have no tunnel.
 
 ### Configuration Files
 
@@ -104,8 +119,8 @@ templates/config/
 ├── core/coreams01/wireguard/
 │   ├── wg0.conf.j2
 │   └── wg1.conf.j2
-└── ixp/{hostname}/wireguard/
-    └── wg0.conf.j2          # some IXP hosts also have wg1.conf.j2
+└── ixp/{ixpams01,ixpfra01}/wireguard/
+    └── wg0.conf.j2          # only these two IXP hosts have a tunnel
 ```
 
 !!! note "Templated and rendered"
@@ -118,12 +133,13 @@ templates/config/
    vim templates/config/core/coreams01/wireguard/wg0.conf.j2
    ```
 
-2. **Render and sync to the servers**:
+2. **Render, then sync to the servers**:
    ```bash
+   make render-config
    make sync-wireguard
    ```
 
-   This renders the templates and deploys the rendered configs to the **`core` and `ixp`** groups (prompts for your BECOME password).
+   `make sync-wireguard` does not render; it deploys what is in `.rendered/` to the **`core` and `ixp`** groups (prompts for your BECOME password). Both ends of a tunnel share a PresharedKey, so deploy both ends together.
 
 3. **Verify the tunnel**:
    ```bash
@@ -136,8 +152,7 @@ templates/config/
 The `sync-wireguard` playbook (`playbooks/sync-wireguard.yml`):
 
 1. Copies the rendered `.rendered/{hostname}/wireguard/*.conf` → `/etc/wireguard/` (mode `0600`)
-2. Restarts `wg-quick@wg0.service`
-3. Restarts `wg-quick@wg1.service`
+2. Enables and restarts `wg-quick@<iface>.service` only for the interfaces that host has a rendered config for (coreams01: `wg0`, `wg1`; ixpams01 and ixpfra01: `wg0`; other IXP hosts: none)
 
 **Target hosts**: `core`, `ixp`
 
@@ -176,20 +191,29 @@ wg genkey
 echo "<private_key>" | wg pubkey
 ```
 
-Store the private key in `secrets/secrets.yml`:
+Each tunnel also has a preshared key (post-quantum hardening of the Curve25519 handshake):
 
 ```bash
-make edit-secrets
+wg genpsk
 ```
 
-Add:
+Store the keys in `secrets/secrets.yml` (`make edit-secrets`). Private keys live under `wireguard.<hostname>.<iface>` and preshared keys under `wireguard.psk.<core>_<ixp>`:
+
 ```yaml
-wireguard_private_key_wg0: "<private_key>"
+wireguard:
+  ixpfra01:
+    wg0: "<private_key>"
+  psk:
+    coreams01_ixpfra01: "<preshared_key>"
 ```
 
-Use in config:
+Vault keys are merged at the top level of the template context (no `secrets.` prefix), so the templates use:
 ```ini
-PrivateKey = {{ secrets.wireguard_private_key_wg0 }}
+[Interface]
+PrivateKey = {{ wireguard.ixpfra01.wg0 }}
+
+[Peer]
+PresharedKey = {{ wireguard.psk.coreams01_ixpfra01 }}
 ```
 
 ## Network Topology
@@ -197,10 +221,10 @@ PrivateKey = {{ secrets.wireguard_private_key_wg0 }}
 ### Core to IXP Tunnels
 
 ```
-┌─────────────┐                    ┌─────────────┐
-│  coreams01  │◄──── WireGuard ────►│  ixpams01   │
-│  (Core)     │      Tunnel         │  (IXP)      │
-└─────────────┘                    └─────────────┘
+┌─────────────┐                    ┌─────────────────────┐
+│  coreams01  │◄──── WireGuard ────►│ ixpams01, ixpfra01  │
+│  (Core)     │      Tunnels        │ (IXP)               │
+└─────────────┘                    └─────────────────────┘
       │                                    │
       │ Announces                          │ Peers with
       │ 2a06:de00:50::/44                 │ other ASes
@@ -248,13 +272,40 @@ sudo ip6tables -L DOCKER-USER -n -v
 
 **Check logs**:
 ```bash
-sudo journalctl -u bird -n 50
+docker logs --tail 50 bird        # IXP hosts
+sudo journalctl -u bird -n 50     # VLT and core
 ```
 
 **Common issues**:
-- Syntax error in config: `sudo bird -p -c /etc/bird/bird.conf`
-- Port already in use: `sudo netstat -tulpn | grep 179`
-- Missing dependencies: `sudo apt install bird2`
+- Syntax error in config: `sudo birdc configure check` on a running BIRD. On an IXP host with BIRD down, parse it with the image: `docker run --rm -v /etc/bird:/etc/bird:ro <bird_image> bird -p -c /etc/bird/bird.conf`. On VLT/core: `sudo bird -p -c /etc/bird/bird.conf`
+- Port already in use: `sudo ss -tlnp | grep 179`
+- Do **not** `apt install bird2`: the Debian package lacks the BMP protocol, and purging it later deletes `/etc/bird/bird.conf`. BIRD is built from source (`install-bird.yml`) or shipped in the `ghcr.io/nxthdr/bird` image
+
+### IXP Host Not Forwarding After a Reboot
+
+Debian 13 ignores `/etc/sysctl.conf`. If IP forwarding is off when Docker starts, Docker turns it on itself and sets the iptables/ip6tables `FORWARD` policy to `DROP`, which black-holes transit traffic (about 13 hours of AMS outage on 2026-12-05). Forwarding is set in `/etc/sysctl.d/90-nxthdr-forwarding.conf` by the `forwarding`-tagged play:
+
+```bash
+ansible-playbook -i inventory/ playbooks/install-bird.yml --tags forwarding --limit <host>
+```
+
+After rebooting an IXP host, check the policy:
+
+```bash
+sudo iptables -S FORWARD | head -1
+sudo ip6tables -S FORWARD | head -1
+```
+
+`-P FORWARD DROP` on an IXP host is this bug. VLT hosts have a `DROP` policy from ufw on purpose.
+
+### PeerLab NAT
+
+PeerLab traffic leaving an IXP host on `tailscale0` is masqueraded by `peerlab-nat.service`, a oneshot unit installed by `playbooks/install-peerlab-nat.yml` (not part of `make ixp-setup`). Check it with:
+
+```bash
+systemctl status peerlab-nat
+sudo ip6tables -t nat -S POSTROUTING | grep PeerLab
+```
 
 ### WireGuard Tunnel Down
 
@@ -265,7 +316,7 @@ sudo ip link show wg0
 ```
 
 **Common issues**:
-- Firewall blocking UDP port: `sudo ufw allow 51820/udp`
+- Firewall blocking the UDP `ListenPort` of the interface (51821 or 51822, see the template)
 - Incorrect endpoint: Check `Endpoint` in config
 - Key mismatch: Verify public/private key pairs
 
@@ -300,9 +351,9 @@ telnet <peer_ipv6> 179
 sudo birdc show route export peer_name
 ```
 
-**Verify static routes**:
+**Verify static routes** (protocol names differ per group: `tailscale_ipv4` on IXP hosts, `AnnResAnycast`/`AnnResUnicast`/`VultrUplinkPeer` on VLT, `AnnNXTHDR` on core):
 ```bash
-sudo birdc show route protocol static_routes
+sudo birdc show route protocol AnnNXTHDR
 ```
 
 **Check kernel routing table**:
@@ -314,7 +365,8 @@ ip -6 route show
 
 1. **Test BIRD config syntax** before deploying:
    ```bash
-   sudo bird -p -c /etc/bird/bird.conf
+   sudo birdc configure check                   # any host with BIRD running
+   sudo bird -p -c /etc/bird/bird.conf          # VLT and core only (IXP hosts have no native binary)
    ```
 
 2. **Monitor BGP sessions** after changes:

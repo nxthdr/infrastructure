@@ -70,6 +70,18 @@ Requires Risotto to renew the BMP sessions (`--bmp-session-max-age 86400`): ever
 
 **Data Retention**: 7 days TTL
 
+### IPinfo Database (`ipinfo/`)
+**Purpose**: IP to country and ASN enrichment for queries on the other databases
+
+**Data Source**: the IPinfo `country_asn` MMDB, imported by `mmdb-to-clickhouse` (image `ghcr.io/nxthdr/mmdb-to-clickhouse`, an nxthdr mirror). The import runs daily on coreams01 from the `ipinfo-enrichment` systemd timer (`playbooks/install-ipinfo-enrichment.yml`, script `templates/config/core/coreams01/cronjobs/ipinfo-enrichment/ipinfo-enrichment.sh.j2`)
+
+**Objects** (created by `mmdb-to-clickhouse`, not by `ipinfo.sql`):
+- `country_asn_net_history`, `country_asn_val_history` - Network ranges with pointers, and pointer-to-value mappings (partitioned, 30-day TTL)
+- `country_asn_net` (ip_trie) and `country_asn_val` (flat) - Dictionaries for lookups
+- `country_asn(ip, attr)` - Combined lookup function; attributes `as_domain`, `as_name`, `continent`, `continent_name`, `country`, `country_name`
+
+`ipinfo.sql` holds no DDL: it documents these objects and has usage examples. There is nothing to run for this database.
+
 ## Creating Databases
 
 Each database should be created with:
@@ -83,3 +95,5 @@ Then run the SQL file in the corresponding folder to create tables:
 ```bash
 clickhouse-client --queries-file=<database_name>/<database_name>.sql
 ```
+
+For `bmp`, also run `bmp/bmp-state.sql` after `bmp/bmp.sql` (it creates the routing state tables and views). `ipinfo` is created by the import job, see above.

@@ -46,12 +46,11 @@ Output will be in the `site/` directory.
 docs/
 ├── mkdocs.yml              # MkDocs configuration
 ├── requirements.txt        # Python dependencies
-├── docs/                   # Documentation source
+├── pages/                  # Documentation source (docs_dir in mkdocs.yml)
 │   ├── index.md           # Homepage
 │   ├── getting-started/   # Getting started guides
 │   ├── guides/            # Task-specific guides
-│   ├── reference/         # Technical reference
-│   └── ai/                # AI assistant guides
+│   └── reference/         # Technical reference
 └── site/                  # Built site (gitignored)
 ```
 
@@ -59,7 +58,7 @@ docs/
 
 To add or update documentation:
 
-1. Edit Markdown files in `docs/`
+1. Edit Markdown files in `docs/pages/`
 2. Test locally with `mkdocs serve`
 3. Commit and push changes
 4. GitHub Actions will automatically deploy to GitHub Pages

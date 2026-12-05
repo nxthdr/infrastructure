@@ -1,7 +1,3 @@
-.PHONY: sync-cert
-sync-cert:
-	@scp -r root@ams01.core.infra.nxthdr.dev:/home/nxthdr/proxy/data/caddy/certificates/ root@ams01.scw.infra.nxthdr.dev:/home/nxthdr/proxy/data/caddy/
-
 .PHONY: edit-secrets
 edit-secrets:
 	@ansible-vault edit --vault-password-file .password secrets/secrets.yml

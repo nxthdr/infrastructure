@@ -18,20 +18,27 @@ Quick links:
 # 1. Set up vault password
 echo "YOUR_VAULT_PASSWORD" > .password
 
-# 2. Deploy everything
-make apply
+# 2. Render templates and push config files to the servers
+make sync-config
+
+# 3. Review the plan, then apply only the resources you changed
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply -target=docker_container.<name>
 ```
+
+Always deploy with `-target`. An untargeted apply (including `make apply`) also
+applies every queued Renovate image bump at once, which has caused outages.
 
 ## Main Commands
 
 | Command | Description |
 |---------|-------------|
-| `make apply` | Full deployment (render + sync + terraform) |
 | `make render` | Render templates only |
 | `make sync-config` | Sync configs to servers |
 | `make sync-bird` | Sync BIRD (BGP) configs |
 | `make sync-wireguard` | Sync WireGuard (VPN) configs |
 | `make edit-secrets` | Edit encrypted secrets |
+| `make apply` | Untargeted deployment (render + sync + `terraform apply` on everything). Avoid: it also applies every queued Renovate image bump |
 
 ## Technology Stack
 
@@ -72,14 +79,14 @@ This automates everything: server creation, DNS, software installation, and conf
 
 **Removing a server:**
 
-1. Run `make vlt-destroy` (enter hostname when prompted)
-2. Remove server from `inventory/inventory.yml`
-3. Run `make render-terraform` to regenerate wiring files
+1. Remove the server from `inventory/inventory.yml`
+2. Run `make vlt-prune` (lists the servers to remove and asks for confirmation)
 
-The destroy command will:
-- Destroy Docker containers and images
-- Destroy Vultr server
-- Remove DNS records
+`make vlt-prune` compares the inventory with the Terraform state, removes the
+pruned hosts' Docker resources from the state, re-renders the Terraform files,
+and runs an apply that destroys their Vultr servers and DNS records. That final
+apply is untargeted, so it also applies any queued Renovate image bump: check
+`terraform -chdir=terraform plan` first.
 
 ### IXP Servers - Semi-Automated
 
@@ -89,8 +96,15 @@ For new IXP servers (manual provisioning):
 2. Manually create DNS records
 3. Add server to `inventory/inventory.yml`
 4. Run `make ixp`
+5. Run `ansible-playbook -i inventory/ playbooks/install-peerlab-nat.yml --limit <host>` (PeerLab IPv6 NAT, not part of `make ixp`)
+6. If the host has `bird_image:` in the inventory (all IXP hosts do), run `ansible-playbook -i inventory/ playbooks/install-bird-docker.yml --limit <host>` to install the `birdc` wrapper
 
 This automates: software installation, BIRD/WireGuard config generation and deployment, Docker containers.
+
+Warning: `make ixp` ends with `make ixp-config`, which runs an untargeted `make apply`
+across the whole fleet (every queued Renovate image bump included). Check
+`terraform -chdir=terraform plan` before running it, or run the setup and sync steps
+separately and apply with `-target=module.ixp_<host>`.
 
 ### Core Servers - Semi-Automated
 

@@ -29,8 +29,8 @@ All services run in Docker containers managed by Terraform.
 
 Servers connected to Internet Exchange Points (IXPs) for BGP peering:
 
-- Run BIRD routing daemon for BGP
-- Connected to core via WireGuard tunnels
+- Run the BIRD routing daemon for BGP (in a Docker container on every IXP host)
+- ixpams01 and ixpfra01 are connected to core via WireGuard tunnels
 - Announce AS215011 routes
 - Enable Internet-scale routing experiments
 
@@ -69,13 +69,13 @@ The main deployment workflow follows three steps:
 2. **Sync** - Copy configs to remote servers via Ansible
 3. **Apply** - Deploy containers via Terraform
 
-This is automated through the `make apply` command.
+Run the first two with `make sync-config`, then apply only the resources you changed with `terraform -chdir=terraform apply -target=<resource>` (after `terraform -chdir=terraform plan`). `make apply` chains all three but applies everything untargeted, including every queued Renovate image bump, so avoid it unless that is what you want.
 
 ## Network Architecture
 
 ### Docker Networks
 
-**Core server** uses two Docker networks:
+**Core server** uses three Docker networks:
 
 - **backend** - Internal network for service-to-service communication
 - **dmz** - Internet-facing network for public services
@@ -92,7 +92,8 @@ This is automated through the `make apply` command.
 
 WireGuard tunnels connect:
 
-- IXP servers ↔ Core server
+- ixpams01 ↔ coreams01
+- ixpfra01 ↔ coreams01
 - Enables routing of nxthdr traffic through AS215011
 
 ## Special Characteristics
@@ -100,7 +101,7 @@ WireGuard tunnels connect:
 ### Template Groups
 
 - **core** - Host-specific templates (each host has unique config)
-- **ixp** - Shared templates (all IXP servers use same config)
+- **ixp** - Host-specific templates (`templates/config/ixp/{hostname}/`)
 - **vlt** - Shared templates (all VLT servers use same config)
 
 ### Secrets Management
