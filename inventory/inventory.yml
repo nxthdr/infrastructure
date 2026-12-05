@@ -27,6 +27,7 @@ ixp:
     ixpcdg02:
       ansible_host: cdg02.ixp.infra.nxthdr.dev
       tailscale_ip: 100.64.0.6
+      bird_image: ghcr.io/nxthdr/bird:3.3.3  # BIRD in Docker (playbooks/install-bird-docker.yml)
   vars:
     ansible_user: nxthdr
 

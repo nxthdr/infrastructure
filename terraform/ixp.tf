@@ -49,4 +49,5 @@ module "ixp_ixpcdg02" {
   }
   hostname          = "ixpcdg02"
   headscale_authkey = var.headscale_authkey
+  bird_image        = "ghcr.io/nxthdr/bird:3.3.3"
 }
