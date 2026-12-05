@@ -5,10 +5,10 @@
 # install OpenSSH from trixie-backports. The package's postinst generates the
 # new host key, and sshd serves it next to the existing ones (clients that do
 # not know the type keep using ed25519). Key exchange is already post-quantum
-# hybrid on every host (mlkem768x25519 from OpenSSH 10.0, sntrup761x25519 on 9.x).
+# hybrid on every host (mlkem768x25519 from OpenSSH 10.0).
 #
-# Hosts on other releases are skipped: bookworm-backports stops at 10.0 and
-# coreams01 runs Ubuntu 24.04 (9.6).
+# Hosts on other releases are skipped: coreams01 runs Ubuntu 26.04 LTS, whose
+# OpenSSH 10.2 has ML-KEM key exchange but not the ML-DSA host key.
 #
 # Restarting sshd keeps established sessions. Roll out with --limit, one host
 # first.
