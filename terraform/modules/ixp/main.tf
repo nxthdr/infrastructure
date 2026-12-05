@@ -329,4 +329,11 @@ resource "docker_container" "bird" {
     container_path = "/dev/log"
     host_path      = "/dev/log"
   }
+  # The image has no timezone, so birdc would print UTC times while the host
+  # and its logs use local time.
+  volumes {
+    container_path = "/etc/localtime"
+    host_path      = "/etc/localtime"
+    read_only      = true
+  }
 }
