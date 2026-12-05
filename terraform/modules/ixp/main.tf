@@ -109,7 +109,10 @@ resource "docker_container" "node_exporter" {
     max-size = "10m"
     max-file = "3"
   }
-  user         = "1000:1000"
+  # nobody/nogroup: exists on every host. The systemd collector talks to the
+  # host's D-Bus, and dbus 1.16 (Debian 13) rejects a uid with no passwd entry;
+  # uid 1000 is unassigned on ixpams01/ams02/fra01 (nxthdr is 1001 there).
+  user         = "65534:65534"
   pid_mode     = "host"
   hostname     = var.hostname
   network_mode = "bridge"
