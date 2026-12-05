@@ -299,10 +299,16 @@ resource "docker_container" "bird" {
   # network namespace; NET_ADMIN is needed to write the kernel routing table.
   network_mode = "host"
   capabilities {
-    add = ["NET_ADMIN"]
+    # Docker stores capabilities with the CAP_ prefix; without it every plan
+    # sees a diff and replaces (restarts) BIRD.
+    add = ["CAP_NET_ADMIN"]
   }
   # Same ceiling as the systemd unit's MemoryMax.
   memory = 1500
+  # Docker's default (RAM + as much swap), spelled out so plans stay empty.
+  # The systemd unit capped RAM only and left swap unlimited; this is the
+  # closest equivalent.
+  memory_swap = 3000
   # Config is rendered and synced by playbooks/sync-bird.yml and
   # peerlab-bird-config; BIRD only reads it. Mount the directory, not files,
   # so replaced files are picked up by `birdc configure`.
