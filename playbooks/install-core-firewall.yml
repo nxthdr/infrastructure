@@ -11,6 +11,12 @@
 # DROP rules. A systemd service re-applies them after Docker daemon restarts,
 # and a timer re-applies them every minute to fix ordering after individual
 # container restarts (which cause Docker to re-insert DROP at position 1).
+#
+# The same script owns the ip6tables DOCKER-USER ACCEPT for the dmz /80, which
+# lets routed IPv6 traffic through the FORWARD chain (policy DROP, set by
+# Docker) to the dmz containers. It used to live only in an iptables-persistent
+# snapshot from 2024, which also restored dead rules for removed bridges at
+# every boot; that package is now removed, so nothing restores a stale ruleset.
 ---
 - hosts: core
   become: yes
@@ -60,6 +66,11 @@
         # routinator RPKI validator (cafe:100::e): RTR and HTTP
         apply_rule 2a06:de00:50:cafe:100::e tcp 3323
         apply_rule 2a06:de00:50:cafe:100::e tcp 8323
+
+        # Routed IPv6 to the dmz /80 through FORWARD (policy DROP). Docker
+        # creates DOCKER-USER at start and never touches its contents.
+        ip6tables -C DOCKER-USER -d 2a06:de00:50:cafe:100::/80 -j ACCEPT 2>/dev/null \
+            || ip6tables -I DOCKER-USER 1 -d 2a06:de00:50:cafe:100::/80 -j ACCEPT
 
   - name: Install Docker dmz ip6tables systemd service
     ansible.builtin.copy:
@@ -111,3 +122,16 @@
       name: docker-dmz-ip6tables.timer
       enabled: yes
       state: started
+
+  - name: Apply the dmz rules now
+    ansible.builtin.command: /usr/local/bin/docker-dmz-ip6tables.sh
+    changed_when: false
+
+  # iptables-persistent restored a 2024 snapshot before Docker started: dead
+  # rules for removed bridges, and the only copy of the DOCKER-USER rule above.
+  # FLUSH_ON_STOP=0, so removing it leaves the live ruleset untouched.
+  - name: Remove iptables-persistent
+    ansible.builtin.apt:
+      name: [iptables-persistent, netfilter-persistent]
+      state: absent
+      purge: yes

@@ -256,6 +256,10 @@ resource "docker_container" "tailscale" {
     "TS_HOSTNAME=${var.hostname}",
     "TS_EXTRA_ARGS=--login-server=https://headscale.nxthdr.dev --advertise-tags=tag:ixp",
     "TS_USERSPACE=false",
+    # Same backend as Docker and peerlab-nat. Left on auto, tailscaled picked
+    # iptables-legacy, so its ts-* chains sat in a second ruleset that
+    # `iptables -S` does not show.
+    "TS_DEBUG_FIREWALL_MODE=nftables",
     "TS_DEBUG=false"
   ]
   volumes {

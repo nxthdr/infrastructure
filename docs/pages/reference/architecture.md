@@ -89,7 +89,7 @@ Internet-facing network for public services.
 **Characteristics**:
 - Accessible from Internet via proxy
 - Dual-stack: `2a06:de00:50:cafe:100::/80` and `172.18.0.0/16`
-- Requires firewall rule: `ip6tables -I DOCKER-USER -d 2a06:de00:50:cafe:100::/80 -j ACCEPT`
+- Firewall rules (`DOCKER-USER` ACCEPT for the /80 and per-port raw ACCEPTs) are applied by the `docker-dmz-ip6tables` unit from `playbooks/install-core-firewall.yml`
 
 **IP Range**: `2a06:de00:50:cafe:100::/80`, `172.18.0.0/16`
 

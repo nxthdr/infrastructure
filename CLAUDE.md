@@ -211,6 +211,9 @@ iptables-persistent snapshot; the unit checks each rule before adding it. It is
 not part of `make ixp-setup`: run it on a new IXP host with `--limit <host>`.
 Check with `sudo ip6tables -t nat -S POSTROUTING | grep PeerLab`.
 
+### Journal size
+`playbooks/install-journald-limits.yml` caps the systemd journal at 500 MB on every host (`/etc/systemd/journald.conf.d/50-nxthdr-size.conf`). Run it on new hosts.
+
 ### SSH host keys (post-quantum)
 `playbooks/install-openssh-backports.yml` installs OpenSSH from trixie-backports
 on the **Debian 13** hosts (VLT and every IXP host) and serves the hybrid
@@ -238,7 +241,7 @@ the saimiris config).
   `docker restart redpanda`
 - The listener is advertised as `redpanda.nxthdr.dev` (not the IP) because
   clients check the certificate against the advertised name
-- Port 9093 is opened in `playbooks/install-core-firewall.yml`
+- Port 9093 is opened in `playbooks/install-core-firewall.yml`. That playbook's `docker-dmz-ip6tables` unit (service plus a 1-minute timer) also owns the `DOCKER-USER` ACCEPT for the dmz /80; there is no iptables-persistent on any host
 - It is the **only** public Kafka listener: the plaintext `dmz` listener (9092)
   was removed in 2026-12. saimiris-gateway, risotto and pesto use the internal
   `backend` listener (`[2a06:de00:50:cafe:10::103]:9092`, no auth, host-local);
@@ -598,7 +601,6 @@ logrotate.
 ### Manual Configuration
 Some tasks require manual intervention:
 - **Grafana admin password:** `docker exec -ti grafana grafana cli admin reset-admin-password <PASSWORD>`
-- **Docker firewall rules:** `ip6tables -I DOCKER-USER -d 2a06:de00:50:cafe:100::/80 -j ACCEPT`
 - **Alertmanager state dir ownership:** `sudo chown 65534:65534 /home/nxthdr/alertmanager/data`
 
   Alertmanager runs as `nobody` (uid 65534) but the bind-mounted
