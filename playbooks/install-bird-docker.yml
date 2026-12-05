@@ -19,9 +19,11 @@
 # so sync-bird, peerlab-bird-config and manual `sudo birdc ...` keep working.
 # The control socket stays at /usr/local/var/run/bird.ctl for bird_exporter.
 #
-# Rollback: `docker rm -f bird`, remove `bird_image:` (render, apply),
-# `cp /usr/local/sbin/birdc.native /usr/local/sbin/birdc`,
-# `systemctl enable --now bird`.
+# The native binaries are removed once a host has settled (done on all IXP
+# hosts 2026-12-05). Rollback is then a rebuild: remove `bird_image:` (render,
+# apply, which deletes the container), run install-bird.yml --limit <host>
+# (compiles BIRD and replaces the birdc wrapper), then sync-bird.yml --limit
+# <host> (installs the unit and starts BIRD).
 ---
 - hosts: ixp
   become: yes
@@ -60,11 +62,19 @@
       path: /usr/local/sbin/birdc
     register: birdc
 
+  - name: Tell the native birdc from the wrapper
+    ansible.builtin.command: head -c 4 /usr/local/sbin/birdc
+    register: birdc_head
+    changed_when: false
+    when: birdc.stat.exists
+
+  # Only a real binary is worth keeping: on a rerun /usr/local/sbin/birdc is
+  # already the wrapper below.
   - name: Keep the native birdc for rollback
     ansible.builtin.command: cp -p /usr/local/sbin/birdc /usr/local/sbin/birdc.native
     args:
       creates: /usr/local/sbin/birdc.native
-    when: birdc.stat.exists
+    when: birdc.stat.exists and not birdc_head.stdout.startswith('#!')
 
   - name: Keep the control socket directory
     ansible.builtin.file:
