@@ -4,17 +4,20 @@ This guide walks you through making your first infrastructure change.
 
 ## Understanding the Workflow
 
-The main deployment command is:
+A deployment has three steps:
+
+1. **Render** - Generate configs from Jinja2 templates (`make render`)
+2. **Sync** - Copy configs to servers via Ansible (`make sync-config`, which renders first)
+3. **Apply** - Deploy containers via Terraform, scoped to what you changed:
 
 ```bash
-make apply
+make sync-config
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply -target=docker_container.<name>
 ```
 
-This executes three steps:
-
-1. **Render** - Generate configs from Jinja2 templates
-2. **Sync** - Copy configs to servers via Ansible
-3. **Apply** - Deploy containers via Terraform
+!!! warning "Avoid `make apply`"
+    `make apply` runs all three steps but ends in an untargeted `terraform apply -auto-approve`. That also applies every queued Renovate image bump across the fleet at once, which has caused outages. Always apply with `-target`.
 
 ## Example: Update a Container Configuration
 
@@ -34,14 +37,14 @@ ls templates/config/core/coreams01/grafana/
 Edit a configuration file:
 
 ```bash
-# Example: Edit Grafana config
-vim templates/config/core/coreams01/grafana/config/grafana.ini.j2
+# Example: Edit the Grafana datasources
+vim templates/config/core/coreams01/grafana/config/datasources.yml.j2
 ```
 
-Make your changes. Jinja2 variables are available:
+Make your changes. Files ending in `.j2` are Jinja2 templates (other files, such as `grafana.ini`, are copied as-is). Jinja2 variables are available:
 
 - `{{ inventory_hostname }}` - Current host (e.g., `coreams01`)
-- `{{ secrets.grafana_admin_password }}` - From secrets.yml
+- Every top-level key of `secrets.yml`, with no `secrets.` prefix (e.g. `{{ loki.password }}` in this file)
 - Any variables from `inventory/inventory.yml`
 
 ### Step 3: Render and Preview
@@ -55,7 +58,7 @@ make render
 Check the rendered file:
 
 ```bash
-cat .rendered/coreams01/grafana/config/grafana.ini
+cat .rendered/coreams01/grafana/config/datasources.yml
 ```
 
 !!! tip "Rendered Directory"
@@ -63,25 +66,17 @@ cat .rendered/coreams01/grafana/config/grafana.ini
 
 ### Step 4: Deploy
 
-Deploy the changes:
+A config-only change needs no Terraform. Render and sync, then restart the container:
 
 ```bash
-make apply
+make sync-config
+ssh nxthdr@ams01.core.infra.nxthdr.dev docker restart grafana
 ```
-
-This will:
-
-1. ✅ Render templates
-2. ✅ Sync to remote server
-3. ✅ Apply Terraform changes
 
 ### Step 5: Verify
 
-If Terraform didn't detect changes (config-only update), restart the container:
-
 ```bash
-ssh nxthdr@ams01.core.infra.nxthdr.dev
-docker restart grafana
+ssh nxthdr@ams01.core.infra.nxthdr.dev docker logs --tail 50 grafana
 ```
 
 ## Example: Update a Container Image
@@ -105,8 +100,11 @@ resource "docker_image" "grafana" {
 
 ### Step 2: Apply Changes
 
+Review the plan, then apply only this image and its container:
+
 ```bash
-make apply
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply -target=docker_image.grafana -target=docker_container.grafana
 ```
 
 Terraform will detect the image change and recreate the container.
@@ -134,10 +132,11 @@ vim templates/config/ixp/ixpams01/bird/bird.conf.j2
 ### Step 2: Render and Sync
 
 ```bash
+make render-config
 make sync-bird
 ```
 
-This renders the templates and deploys the rendered config to the `ixp` and `vlt` groups. You'll be prompted for the BECOME password (sudo). `sync-bird` does **not** target the core server — core BIRD is applied manually.
+`sync-bird` does not render: it copies whatever is in `.rendered/`, so run `make render-config` first. It deploys to every host in the `ixp` and `vlt` groups; to touch one host only, run the playbook with `--limit <host>` (see [Network Configuration](../guides/network-configuration.md)). You'll be prompted for the BECOME password (sudo). `sync-bird` does **not** target the core server; core BIRD is applied manually.
 
 ### Step 3: Verify
 
@@ -180,7 +179,7 @@ UNREACHABLE! => {"changed": false, "msg": "Failed to connect"}
 
 ### Container Not Updated
 
-After `make apply`, container still uses old config.
+After a sync or apply, the container still uses the old config.
 
 **Solution**: Manually restart the container:
 

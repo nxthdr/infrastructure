@@ -27,7 +27,7 @@
 
      log_driver = "json-file"
      log_opts = { tag = "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}" }
-     dns = ["2a00:1098:2c::1", "2a00:1098:2b::1"]
+     dns = [ "2a01:4f9:c010:3f02::1", "2a00:1098:2b::1", "2a01:4f8:c2c:123f::1" ]  # same as the other containers in coreams01.tf
 
      network_mode = "bridge"
      networks_advanced {
@@ -42,14 +42,23 @@
    }
    ```
 
-4. **Deploy**: `make apply`
+4. **Deploy**: render and sync, then apply only the new resources:
+   ```bash
+   make sync-config
+   terraform -chdir=terraform plan
+   terraform -chdir=terraform apply -target=docker_image.service_name -target=docker_container.service_name
+   ```
 
 ## Add to IXP/VLT Servers
 
-1. **Create shared config**:
+1. **Create the config**. IXP templates are per host, so add it under each IXP host; VLT templates are shared by every VLT host:
    ```bash
-   mkdir -p templates/config/ixp/{service}/config
-   vim templates/config/ixp/{service}/config/config.yml.j2
+   # IXP: once per host
+   mkdir -p templates/config/ixp/{hostname}/{service}/config
+   vim templates/config/ixp/{hostname}/{service}/config/config.yml.j2
+   # VLT: shared
+   mkdir -p templates/config/vlt/{service}/config
+   vim templates/config/vlt/{service}/config/config.yml.j2
    ```
 
 2. **Update Terraform module** in `terraform/modules/ixp/main.tf` (or `terraform/modules/vlt-containers/main.tf` for VLT):
@@ -66,27 +75,26 @@
    }
    ```
 
-3. **Deploy**: `make apply` (deploys to all servers in the group)
+3. **Deploy**: `make sync-config`, then apply the module one host at a time, starting with one host:
+   ```bash
+   terraform -chdir=terraform apply -target=module.ixp_{hostname}   # or -target=module.vlt_{hostname}
+   ```
 
 ## Expose via HTTPS
 
-1. Add DMZ network in Terraform:
-   ```hcl
-   networks_advanced {
-     name = docker_network.dmz.name
-     ipv6_address = "2a06:de00:50:cafe:100::XX"
-   }
-   ```
+The `proxy` container is on both the `dmz` and `backend` networks, so a service behind it only needs a `backend` address (the DMZ is for services exposed directly, such as Redpanda's TLS listener).
 
-2. Update `templates/config/core/coreams01/proxy/config/Caddyfile.j2`:
+1. Update `templates/config/core/coreams01/proxy/config/Caddyfile.j2`:
    ```
    service.nxthdr.dev {
-       reverse_proxy [2a06:de00:50:cafe:100::XX]:port
-       tls { dns cloudflare {env.CLOUDFLARE_API_TOKEN} }
+       reverse_proxy [2a06:de00:50:cafe:10::XX]:port
    }
    ```
+   Caddy gets the Let's Encrypt certificate itself (ACME HTTP/TLS-ALPN challenge) when it loads the site; there is no DNS-01 or Cloudflare token.
 
-3. Deploy: `make apply`
+2. For IPv4 clients, add the same site to `templates/config/core/coreams01/proxy-ipv4/config/Caddyfile`, forwarding to `proxy` (copy an existing block). `proxy-ipv4` bind-mounts `proxy`'s certificate directory.
+
+3. Deploy: `make sync-config`, then `docker restart proxy proxy-ipv4` on coreams01
 
 ## Add Secrets
 
@@ -96,7 +104,7 @@
    service:
      api_key: "key"
    ```
-3. Use in templates: `{{ secrets.service.api_key }}`
+3. Use in templates: `{{ service.api_key }}` (vault keys are merged at the top level of the template context, with no `secrets.` prefix)
 
 ## Service Dependencies
 

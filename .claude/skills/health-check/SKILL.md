@@ -34,7 +34,7 @@ Parse the output and flag anything that is:
 - `Exited` with a **recent** timestamp (less than a day) — recently crashed
 - Containers expected to be `(healthy)` that aren't (only count those that declare a healthcheck)
 
-**Known-orphan exited containers on `coreams01`** (8-month-old experiments, ignore unless the user asks to clean up): `brave_bohr`, `mystifying_almeida`, `crazy_zhukovsky`, `sad_napier`.
+**Known stopped containers on `coreams01`:** the five `telemetry-*` containers, stopped by hand in Aug 2026. Ignore them unless the user asks. (The old orphans `brave_bohr`, `mystifying_almeida`, `crazy_zhukovsky` and `sad_napier` were deleted on 2026-12-05; any other exited container is new and worth flagging.)
 
 ### 2. ClickHouse pipeline freshness
 
@@ -84,7 +84,7 @@ ansible -i inventory/inventory.yml 'ixp:vlt' -m shell \
   -a 'pgrep -x bird >/dev/null && echo active || echo down' --one-line 2>/dev/null
 ```
 
-Flag any host that prints `down`. `pgrep` covers both setups: BIRD as the systemd `bird` service and BIRD in the `bird` container (hosts with `bird_image:` in inventory), whose process is visible on the host too. For deeper BIRD diagnostics (peer state, route counts) the user can run `make vlt-status` — that uses sudo and shows `birdc show protocols`. Don't run it automatically (it prompts for a password).
+Flag any host that prints `down`. `pgrep` covers both setups: BIRD as the systemd `bird` service and BIRD in the `bird` container (hosts with `bird_image:` in inventory), whose process is visible on the host too. For deeper BIRD diagnostics on the VLT hosts (peer state, route counts) the user can run `make vlt-status`: it runs `playbooks/vlt-status.yml` with `--become` (passwordless sudo, no prompt) and shows `birdc show protocols`. It uses sudo, so ask before running it.
 
 ### 4. Disk and load (optional, only if other checks pass)
 
@@ -112,7 +112,7 @@ BIRD: 8/8 active
 
 If something is wrong:
 - Name the specific host and container/pipeline
-- Suggest the next diagnostic step (e.g. `docker logs <name>`, `make vlt-status`, `journalctl -u bird` on the affected host)
+- Suggest the next diagnostic step (e.g. `docker logs <name>`, `make vlt-status`; for BIRD: `docker logs bird` on an IXP host, where BIRD runs in Docker, or `journalctl -u bird` on a VLT host)
 - Do **not** attempt to remediate without asking
 
 If a host is unreachable via ansible, report it but continue with the rest.

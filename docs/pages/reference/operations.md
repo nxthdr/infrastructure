@@ -8,8 +8,9 @@ The repository ships Claude Code skills under `.claude/skills/` that encode the 
 
 | Skill | What it does | Safety |
 |---|---|---|
-| `/deploy` | Renders configs, runs `terraform plan`, **pauses for explicit confirmation**, applies, then verifies the fleet. | Never auto-applies |
+| `/deploy` | Renders and syncs configs, runs `terraform plan`, **pauses for explicit confirmation**, applies scoped with `-target` to the intended resources (not `make apply`), then verifies the fleet. | Never auto-applies |
 | `/health-check` | Read-only fleet sweep: container status across core/ixp/vlt, ClickHouse pipeline freshness, BIRD status. | No sudo, no writes |
+| `/check-alerts` | Reads what Alertmanager is firing (internal v2 API, no vault) and triages it into needs-attention, known-noise and silenced, with diagnostic hints. | Read-only; silencing needs confirmation |
 | `/rollback` | Rolls a service back to a known-good image after a bad update — finds the last-good digest, pins it in Terraform, applies scoped to that service, then verifies. | Plan + confirm before apply |
 
 Each skill's `SKILL.md` holds the full step-by-step procedure.
