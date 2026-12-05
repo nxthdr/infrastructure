@@ -34,7 +34,7 @@ Parse the output and flag anything that is:
 - `Exited` with a **recent** timestamp (less than a day) — recently crashed
 - Containers expected to be `(healthy)` that aren't (only count those that declare a healthcheck)
 
-**Known stopped containers on `coreams01`:** the five `telemetry-*` containers, stopped by hand in Aug 2026. Ignore them unless the user asks. (The old orphans `brave_bohr`, `mystifying_almeida`, `crazy_zhukovsky` and `sad_napier` were deleted on 2026-12-05; any other exited container is new and worth flagging.)
+**Stopped containers on `coreams01`:** none expected. The old orphans and the five `telemetry-*` containers were deleted on 2026-12-05, so any exited container is new and worth flagging.
 
 ### 2. ClickHouse pipeline freshness
 
