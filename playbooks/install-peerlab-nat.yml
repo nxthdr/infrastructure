@@ -1,42 +1,56 @@
-# ansible-playbook -i inventory/ --ask-become-pass playbooks/install-peerlab-nat.yml
+# ansible-playbook -i inventory/ playbooks/install-peerlab-nat.yml --limit <host>
+#
+# PeerLab users announce prefixes from 2a06:de00:5b::/48 and 2a06:de00:5c::/48
+# over BGP sessions on Tailscale. Traffic from the Internet to those prefixes
+# leaves the IXP host on tailscale0, and a Tailscale peer drops packets whose
+# source is not the sending node's tailnet address, so it must be masqueraded.
+#
+# The rules live in their own oneshot unit rather than in an iptables-persistent
+# snapshot: a snapshot also freezes Docker's chains of the day, and ufw (pulled in
+# by an experiment on ixpams01) removes iptables-persistent outright, after which
+# the rules were silently gone at every boot. The unit checks each rule before
+# adding it, so it never duplicates rules that another loader already restored.
 ---
 - hosts: ixp
   become: yes
+  vars:
+    peerlab_prefixes:
+    - 2a06:de00:5b::/48
+    - 2a06:de00:5c::/48
   tasks:
-  - name: Install iptables-persistent package
-    ansible.builtin.apt:
-      name: iptables-persistent
-      state: present
-      update_cache: yes
+  - name: Install the PeerLab NAT unit
+    ansible.builtin.copy:
+      dest: /etc/systemd/system/peerlab-nat.service
+      mode: "0644"
+      content: |
+        [Unit]
+        Description=IPv6 MASQUERADE toward tailscale0 for PeerLab prefixes
+        After=network.target
+        Before=bird.service
 
-  - name: Add IPv6 MASQUERADE rule for PeerLab prefixes
-    ansible.builtin.iptables:
-      table: nat
-      chain: POSTROUTING
-      destination: 2a06:de00:5b::/48
-      out_interface: tailscale0
-      jump: MASQUERADE
-      ip_version: ipv6
-      comment: "MASQUERADE for PeerLab prefix 2a06:de00:5b::/48"
-    register: iptables_rule1
+        [Service]
+        Type=oneshot
+        RemainAfterExit=yes
+        {% for p in peerlab_prefixes %}
+        ExecStart=/bin/sh -c 'ip6tables -t nat -C POSTROUTING -d {{ p }} -o tailscale0 -m comment --comment "MASQUERADE for PeerLab prefix {{ p }}" -j MASQUERADE 2>/dev/null || ip6tables -t nat -A POSTROUTING -d {{ p }} -o tailscale0 -m comment --comment "MASQUERADE for PeerLab prefix {{ p }}" -j MASQUERADE'
+        {% endfor %}
+        {% for p in peerlab_prefixes %}
+        ExecStop=/bin/sh -c 'while ip6tables -t nat -D POSTROUTING -d {{ p }} -o tailscale0 -m comment --comment "MASQUERADE for PeerLab prefix {{ p }}" -j MASQUERADE 2>/dev/null; do :; done'
+        {% endfor %}
 
-  - name: Add IPv6 MASQUERADE rule for PeerLab prefixes (2a06:de00:5c::/48)
-    ansible.builtin.iptables:
-      table: nat
-      chain: POSTROUTING
-      destination: 2a06:de00:5c::/48
-      out_interface: tailscale0
-      jump: MASQUERADE
-      ip_version: ipv6
-      comment: "MASQUERADE for PeerLab prefix 2a06:de00:5c::/48"
-    register: iptables_rule2
+        [Install]
+        WantedBy=multi-user.target
+    register: unit
 
-  - name: Save ip6tables rules
-    ansible.builtin.shell: ip6tables-save > /etc/iptables/rules.v6
-    when: iptables_rule1.changed or iptables_rule2.changed
-
-  - name: Ensure ip6tables rules are loaded on boot
-    ansible.builtin.systemd:
-      name: netfilter-persistent
+  - name: Enable and (re)start the PeerLab NAT unit
+    ansible.builtin.systemd_service:
+      name: peerlab-nat
       enabled: yes
-      state: started
+      state: "{{ 'restarted' if unit.changed else 'started' }}"
+      daemon_reload: "{{ unit.changed }}"
+
+  - name: Check that both rules are loaded
+    ansible.builtin.shell: ip6tables -t nat -S POSTROUTING | grep -c 'MASQUERADE for PeerLab prefix'
+    register: nat_rules
+    changed_when: false
+    failed_when: nat_rules.stdout | int != peerlab_prefixes | length
