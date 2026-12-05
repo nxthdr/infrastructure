@@ -22,13 +22,19 @@ This page provides detailed technical information about the infrastructure archi
 
 **Purpose**: BGP peering at Internet Exchange Points
 
-**Locations**: Amsterdam (2 servers), Frankfurt (1 server)
-**Provider**: iFog
-**IXPs**: FogIXP, FranceIX, NL-IX
+**Hosts**: 5 (see `inventory/inventory.yml`)
+
+| Host | Location | IXPs |
+|---|---|---|
+| ixpams01 | Amsterdam (iFog) | NL-IX |
+| ixpams02 | Amsterdam (iFog) | |
+| ixpfra01 | Frankfurt (iFog) | LocIX, FogIXP |
+| ixpcdg01 | Paris | FranceIX |
+| ixpcdg02 | Paris | FranceIX |
 
 **Service Categories**:
-- **Routing**: BIRD (BGP daemon)
-- **Connectivity**: WireGuard (VPN to core)
+- **Routing**: BIRD (BGP daemon), in a Docker container on every IXP host
+- **Connectivity**: WireGuard (VPN to core), on ixpams01 and ixpfra01 only
 - **Monitoring**: Metrics and flow collection
 
 ### Probing Servers (VLT)
@@ -82,10 +88,10 @@ Internet-facing network for public services.
 
 **Characteristics**:
 - Accessible from Internet via proxy
-- IPv6 only
+- Dual-stack: `2a06:de00:50:cafe:100::/80` and `172.18.0.0/16`
 - Requires firewall rule: `ip6tables -I DOCKER-USER -d 2a06:de00:50:cafe:100::/80 -j ACCEPT`
 
-**IP Range**: `2a06:de00:50:cafe:100::/80`
+**IP Range**: `2a06:de00:50:cafe:100::/80`, `172.18.0.0/16`
 
 #### DMZ-IPv4 Network
 
@@ -173,23 +179,24 @@ IPv4-only network for IPv4 proxy.
     The `saimiris.replies` pipeline only flows when `saimprowler` dispatches a probe batch — a systemd timer on `coreams01` fires every **30 minutes** (`OnUnitActiveSec=30min`). Between bursts the table receives no inserts; this is expected. Freshness/health checks must use a **≥1-hour** window to detect real outages, not 5 minutes.
 
 ```
-┌─────────────┐
-│ VLT Servers │
-│ (Saimiris)  │
-└──────┬──────┘
-       │ Probe replies
-       ▼
-┌─────────────┐      ┌─────────────┐      ┌─────────────┐
-│  Saimiris   │─────►│  Redpanda   │─────►│ ClickHouse  │
-│  Gateway    │      │  (Kafka)    │      │(saimiris db)│
-└─────────────┘      └─────────────┘      └──────┬──────┘
-                                                  │
-                                                  │ Query
-                                                  ▼
-                                           ┌─────────────┐
-                                           │   Grafana   │
-                                           └─────────────┘
+┌─────────────┐  saimiris-probes   ┌─────────────┐  saimiris-replies   ┌─────────────┐
+│ Saimprowler │───────────────────►│  Redpanda   │◄────────────────────│ VLT Servers │
+│ (core timer)│                    │  (Kafka)    │────────────────────►│ (Saimiris)  │
+└─────────────┘                    └──────┬──────┘   probes (consume)  └──────┬──────┘
+                                          │                                   │ agent
+                                          ▼                                   │ control
+                                   ┌─────────────┐                     ┌──────▼──────┐
+                                   │ ClickHouse  │                     │  Saimiris   │
+                                   │(saimiris db)│                     │  Gateway    │
+                                   └──────┬──────┘                     └─────────────┘
+                                          │ Query
+                                          ▼
+                                   ┌─────────────┐
+                                   │   Grafana   │
+                                   └─────────────┘
 ```
+
+The VLT agents consume probes from and produce replies to Redpanda directly, over its public TLS listener (`redpanda.nxthdr.dev:9093`, SASL_SSL with a private CA). Saimiris Gateway (`saimiris.nxthdr.dev`) is the control API; it is not in the probe or reply path.
 
 ### Observability Pipeline
 
@@ -215,8 +222,8 @@ ClickHouse stores all time-series data in three separate databases:
 - Stores BMP messages: route updates, peer up/down, sessions and statistics
 - Kafka topic: `risotto`
 - Schema: Cap'n Proto (`message.capnp:Message`)
-- TTL: 7 days
-- Key tables: `from_kafka`, `updates`, `peer_events`, `sessions`, `end_of_ribs`, `stats`; routing state in `rib` and the `rib_*` views (`bmp-state.sql`)
+- TTL: 7 days for the log tables, 9 days for `rib`
+- Key tables: `from_kafka`, `updates`, `peer_events`, `sessions`, `end_of_ribs`, `stats`; routing state in `rib` and the `rib_*` tables and views (`bmp-state.sql`)
 
 **Flows Database** (`flows`):
 - Stores network flow data from sFlow collectors
@@ -235,7 +242,7 @@ ClickHouse stores all time-series data in three separate databases:
 
 ### Table Architecture Pattern
 
-All databases follow the same pattern:
+`flows` and `saimiris` follow the pattern below. `bmp` has the same Kafka table, but one materialized view per BMP message type (`updates_mv`, `peer_events_mv`, `sessions_mv`, `end_of_ribs_mv`, `stats_mv`) feeding one table each, plus the routing state in `bmp-state.sql` (`rib`, 9-day TTL, and lifecycle tables without TTL).
 
 1. **Kafka Engine Table** (`from_kafka`):
    - Consumes messages from Redpanda/Kafka
@@ -255,9 +262,10 @@ All databases follow the same pattern:
 ### Schema Definitions
 
 Database schemas are maintained in `clickhouse-tables/` directory:
-- `clickhouse-tables/bmp/bmp.sql`
+- `clickhouse-tables/bmp/bmp.sql` and `clickhouse-tables/bmp/bmp-state.sql` (routing state)
 - `clickhouse-tables/flows/flows.sql`
 - `clickhouse-tables/saimiris/saimiris.sql`
+- `clickhouse-tables/ipinfo/` (documentation of the IPinfo enrichment objects, created by the `mmdb-to-clickhouse` import job)
 
 ## Infrastructure as Code Architecture
 
@@ -302,7 +310,7 @@ Database schemas are maintained in `clickhouse-tables/` directory:
    - Loads group vars
    - Loads host vars
    - Merges with secrets
-   - Renders templates from `templates/config/{group}/{hostname}/`
+   - Renders templates from `templates/config/{group}/{hostname}/` (core, ixp), or from the shared `templates/config/vlt/` for every VLT host (no host directories)
    - Outputs to `.rendered/{hostname}/`
 
 **render_terraform.py**:
@@ -334,7 +342,7 @@ Database schemas are maintained in `clickhouse-tables/` directory:
 **Firewall**:
 - Docker networks isolated by default
 - Manual firewall rules for DMZ access
-- WireGuard tunnels for IXP ↔ Core communication
+- WireGuard tunnels for IXP ↔ Core communication (ixpams01 and ixpfra01)
 
 **Access Control**:
 - SSH key-based authentication
@@ -344,10 +352,10 @@ Database schemas are maintained in `clickhouse-tables/` directory:
 ### SSL/TLS
 
 **Certificate Management**:
-- Automatic via Let's Encrypt
-- DNS-01 challenge with Cloudflare
+- Automatic via Let's Encrypt, obtained by the `proxy` Caddy (ACME HTTP/TLS-ALPN challenge, no DNS-01)
 - Caddy handles renewal automatically
-- Certificates synced to IPv4 proxy manually
+- `proxy-ipv4` bind-mounts `proxy`'s certificate directory (`/home/nxthdr/proxy/data/caddy/certificates`), so it needs no copy
+- Exception: Redpanda's public TLS listener (`:9093`) uses a private CA
 
 ### Authentication (MAS)
 
@@ -398,15 +406,13 @@ MAS owns all user auth, access-token issuance/introspection, and registration. R
 
 1. **Single core server**: No redundancy
 2. **Local Terraform state**: No remote backend — not ideal for team collaboration
-3. **Manual certificate sync**: Requires manual intervention
-4. **IPv6-only core**: Requires IPv4 proxy for dual-stack
+3. **IPv6-only core**: Requires IPv4 proxy for dual-stack
 
 ### Future Improvements
 
 1. **Core redundancy**: Multiple core servers with load balancing
 2. **Remote Terraform state**: Use S3/GCS backend
-3. **Automated certificate sync**: Sync via Ansible playbook
-4. **Dual-stack core**: Native IPv4 support
+3. **Dual-stack core**: Native IPv4 support
 
 ## Monitoring Architecture
 

@@ -117,7 +117,7 @@ Run a dry-run to verify everything is configured correctly:
 make render
 
 # Check what would be synced (dry-run)
-ansible-playbook -i inventory/ playbooks/sync-config.yml --check
+ansible-playbook -i inventory/ -e "base_dir=$(pwd)" playbooks/sync-config.yml --check
 
 # Check Terraform plan
 terraform -chdir=./terraform plan

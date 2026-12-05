@@ -59,8 +59,8 @@ Run monitoring and BGP routing
 Vultr instances running Saimiris probing infrastructure. The set of active VLT servers changes frequently — `inventory/inventory.yml` is the source of truth.
 
 ### Special Groups
-- `ixp` and `vlt` groups use shared templates (same config for all hosts in group)
-- `core` group uses host-specific templates
+- `vlt` is the only shared-template group (`SPECIAL_GROUPS = ["vlt"]` in `render/render_config.py`): every VLT host renders from `templates/config/vlt/`
+- `core` and `ixp` use host-specific templates under `templates/config/{group}/{hostname}/`
 
 ### SSH Access
 
@@ -77,9 +77,22 @@ All servers are accessible via SSH as the `nxthdr` user. The FQDNs follow the pa
 
 VLT servers change frequently. See `inventory/inventory.yml` for current hosts and their `ansible_host` values. The pattern is `{region}{index}.vlt.infra.nxthdr.dev`.
 
-## Main Workflow: `make apply`
+## Main Workflow: render, sync, targeted apply
 
-The primary deployment command is `make apply`, which executes three sequential steps:
+A deployment has three steps: render, sync, then a Terraform apply scoped with
+`-target` to the resources you changed:
+
+```bash
+make sync-config                             # renders (make render) and rsyncs to the hosts
+terraform -chdir=terraform plan              # check what would change
+terraform -chdir=terraform apply -target=docker_container.<name>
+```
+
+`make apply` chains the same steps but ends in an **untargeted**
+`terraform apply -auto-approve`. That applies every queued Renovate image bump
+across the whole fleet at once and has caused outages (see "Pinned images"
+below). Only use it when you really mean to apply everything, after reading the
+full `terraform plan`.
 
 ### 1. Render Configuration (`make render`)
 Runs two Python scripts using `uv`:
@@ -101,7 +114,7 @@ Runs two Python scripts using `uv`:
 
 **Template Structure:**
 - `templates/config/core/coreams01/` - Host-specific configs for core server
-- `templates/config/ixp/` - Shared configs for all IXP servers
+- `templates/config/ixp/{hostname}/` - Host-specific configs for each IXP server
 - `templates/config/vlt/` - Shared configs for all VLT servers
 - `templates/config/shared/` - Common configs across all servers
 
@@ -111,8 +124,8 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 - Targets: core, ixp, vlt groups
 - No sudo required (runs as `nxthdr` user)
 
-### 3. Apply Terraform (`terraform apply`)
-- Executes `terraform -chdir=./terraform apply -auto-approve`
+### 3. Apply Terraform (`terraform apply -target=...`)
+- Run `terraform -chdir=terraform apply -target=<resource>` for the resources you changed (`make apply` runs it untargeted, see above)
 - Creates/updates Docker networks and containers
 - Uses Docker provider to connect to remote servers
 
@@ -124,7 +137,8 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 **Process:**
 - Runs `playbooks/sync-bird.yml` with sudo (requires BECOME password)
 - For **both IXP and VLT servers**: copies the **rendered** config `.rendered/{hostname}/bird/bird.conf` → `/etc/bird/bird.conf` (and `peerlab.conf` if present), then reloads BIRD. Both groups' configs are Jinja2 templates under `templates/config/{ixp,vlt}/...`.
-- **BIRD in Docker (IXP, opt-in per host):** a host with `bird_image: ghcr.io/nxthdr/bird:<version>` in `inventory.yml` runs BIRD as the Terraform-managed `bird` container (`modules/ixp`, host network, `/etc/bird` mounted read-only, socket kept at `/usr/local/var/run/bird.ctl`) instead of the systemd service. The image is built in `nxthdr/docker-images`. `/usr/local/sbin/birdc` on such a host is a wrapper around `docker exec bird birdc`, so `sudo birdc ...`, `sync-bird` (which then skips the unit and runs `birdc configure`) and peerlab-bird-config work unchanged; `install-bird.yml` skips the host. Cutover and rollback steps are in `playbooks/install-bird-docker.yml`. Check BIRD is up with `pgrep -x bird`, not `systemctl is-active bird`.
+- **BIRD in Docker (every IXP host):** all IXP hosts have `bird_image: ghcr.io/nxthdr/bird:3.3.3` in `inventory.yml` and run BIRD as the Terraform-managed `bird` container (`modules/ixp`, host network, `/etc/bird` mounted read-only, socket kept at `/usr/local/var/run/bird.ctl`). The image is built in `nxthdr/docker-images`. They have no native `bird` binary and no `bird.service`. `/usr/local/sbin/birdc` is a wrapper around `docker exec bird birdc`, so `sudo birdc ...`, `sync-bird` (which skips the unit and runs `birdc configure`) and peerlab-bird-config work unchanged; the compile play of `install-bird.yml` skips these hosts. On an IXP host: restart with `docker restart bird`, read logs with `docker logs bird`, check a config with `sudo birdc configure check`, check BIRD is up with `pgrep -x bird` (not `systemctl is-active bird`). Cutover and rollback (a rebuild) are in `playbooks/install-bird-docker.yml`. Never `apt install bird2`: the Debian package lacks BMP, and purging it deletes `/etc/bird/bird.conf`.
+- **VLT hosts** still run a source-built native BIRD under the systemd `bird.service` (`install-bird.yml`, versions pinned per host with `bird_version` in the inventory).
 - Core BIRD is **not** managed by `sync-bird` (the playbook only targets `ixp, vlt`). `sync-config` rsyncs the rendered core config to `/home/nxthdr/bird/`, but applying it to `/etc/bird/bird.conf` on coreams01 is manual (`sudo cp` + `sudo birdc configure`).
 
 > ⚠️ **`sync-bird` blast radius is `ixp` + `vlt`, and it deploys from `.rendered/`,
@@ -156,7 +170,7 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 
 **Files:**
 - `templates/config/{ixp,vlt}/{...}/bird/bird.conf.j2` - Main BIRD configuration (rendered)
-- `templates/config/shared/bird/bird.service` - Systemd service file
+- `templates/config/shared/bird/bird.service` - Systemd unit, installed by `sync-bird` on VLT hosts only (IXP hosts run BIRD in Docker and have no unit; core BIRD is managed by hand)
 
 ### WireGuard (VPN)
 **Command:** `make sync-wireguard`
@@ -168,6 +182,34 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 - Each tunnel has a `PresharedKey` (`wireguard.psk.*` in the vault): post-quantum hardening of the Curve25519-only handshake. Both ends must get the same key, so deploy both ends together
 - `sudo -n true` works on these hosts, so `--ask-become-pass` is optional. Use `--limit` to deploy one tunnel at a time
 - Targets: core, ixp groups
+
+### IP forwarding (and Docker's FORWARD policy)
+The first play of `playbooks/install-bird.yml` is tagged `forwarding` and runs on
+core, ixp and vlt (including hosts with BIRD in Docker). It writes
+`net.ipv4.ip_forward=1` and `net.ipv6.conf.all.forwarding=1` to
+`/etc/sysctl.d/90-nxthdr-forwarding.conf`. Run it alone with:
+
+```bash
+ansible-playbook -i inventory/ playbooks/install-bird.yml --tags forwarding --limit <host>
+```
+
+**Gotcha (Debian 13):** trixie no longer reads `/etc/sysctl.conf`. If forwarding
+is off when dockerd starts, Docker switches it on itself and sets the iptables
+and ip6tables `FORWARD` policy to `DROP`, so the host stops routing transit
+traffic. This black-holed AMS transit for about 13 hours on 2026-12-05. After
+rebooting an IXP host, check `sudo iptables -S FORWARD` and
+`sudo ip6tables -S FORWARD`: a `-P FORWARD DROP` there is this bug. VLT hosts
+have a `DROP` FORWARD policy from ufw on purpose; that is fine.
+
+### PeerLab IPv6 NAT
+`playbooks/install-peerlab-nat.yml` (hosts: `ixp`) installs `peerlab-nat.service`,
+a oneshot systemd unit that adds ip6tables `MASQUERADE` rules toward
+`tailscale0` for the PeerLab prefixes (`2a06:de00:5b::/48`, `2a06:de00:5c::/48`).
+Tailscale peers drop packets whose source is not the sending node's tailnet
+address, so traffic to PeerLab users must be masqueraded. There is no
+iptables-persistent snapshot; the unit checks each rule before adding it. It is
+not part of `make ixp-setup`: run it on a new IXP host with `--limit <host>`.
+Check with `sudo ip6tables -t nat -S POSTROUTING | grep PeerLab`.
 
 ### SSH host keys (post-quantum)
 `playbooks/install-openssh-backports.yml` installs OpenSSH from trixie-backports
@@ -203,8 +245,8 @@ the saimiris config).
   the VLT agents and saimprowler use `redpanda.nxthdr.dev:9093` with `SASL_SSL`
 
 **Workflow for new proxied services:**
-1. Update proxy configuration in templates
-2. Run `make apply` - deploys config and generates certificates automatically
+1. Update proxy configuration in templates (`proxy/config/Caddyfile.j2` and `proxy-ipv4/config/Caddyfile`)
+2. Run `make sync-config`, then `docker restart proxy proxy-ipv4` on coreams01 (or a targeted apply if the container definitions changed). Caddy in `proxy` gets a Let's Encrypt certificate for the new site when it loads the config (ACME HTTP/TLS-ALPN challenge, no DNS-01); `proxy-ipv4` bind-mounts `proxy`'s certificate directory
 
 ## Secrets Management
 
@@ -241,21 +283,20 @@ Always delete the plaintext file immediately after re-encrypting.
 ## Common Tasks
 
 ### Update Container Configuration
-1. Edit template in `templates/config/{group}/{hostname}/{service}/`
-2. Run `make apply`
-3. If Terraform didn't change, manually restart: `docker restart <container>`
+1. Edit template in `templates/config/{group}/{hostname}/{service}/` (VLT: `templates/config/vlt/{service}/`)
+2. Run `make sync-config` (renders templates and rsyncs to servers)
+3. Restart the affected container: `ssh nxthdr@ams01.core.infra.nxthdr.dev "docker restart <container>"`
 
-**Config-only changes (no Terraform):** If you only changed config templates (not `coreams01.tf`), you can skip the full `make apply` and instead:
-1. `make sync-config` — renders templates and rsyncs to servers
-2. `ssh nxthdr@ams01.core.infra.nxthdr.dev "docker restart <container>"` — restart the affected container
-
-This is faster than a full `make apply` when no Terraform resources changed.
+If you also changed Terraform (`coreams01.tf` or a module), run
+`terraform -chdir=terraform plan`, then
+`terraform -chdir=terraform apply -target=<resource>` for the changed resources
+instead of a restart.
 
 ### Update Container Image Version
 1. For core: edit `terraform/coreams01.tf` directly
 2. For IXP: edit `terraform/modules/ixp/main.tf` (applies to all IXP servers)
 3. For VLT: edit `terraform/modules/vlt-containers/main.tf` (applies to all VLT servers)
-4. Run `make apply`
+4. Run `terraform -chdir=terraform plan`, then apply only that image and container, e.g. `terraform -chdir=terraform apply -target=docker_image.<name> -target=docker_container.<name>` (for modules: `-target=module.ixp_<host>` or `-target='module.vlt_<host>'`)
 
 Renovate can update image versions directly in the module files.
 
@@ -286,7 +327,8 @@ Most first-party services track the floating `ghcr.io/nxthdr/*:main` tag via a `
 
 ### Update BIRD Configuration
 1. Edit the template: `templates/config/ixp/{hostname}/bird/bird.conf.j2` (IXP, per-host) or `templates/config/vlt/bird/bird.conf.j2` (VLT, shared)
-2. Run `make sync-bird` (requires sudo password; targets `ixp`+`vlt`, not core)
+2. Run `make render-config` (`sync-bird` copies from `.rendered/`, it does not render)
+3. Run `make sync-bird` (requires sudo password; targets `ixp`+`vlt`, not core; prefer `ansible-playbook ... playbooks/sync-bird.yml --limit <host>`, see above)
 
 ### Update WireGuard Configuration
 1. Edit the template: `templates/config/{core,ixp}/{hostname}/wireguard/wg*.conf.j2`
@@ -299,14 +341,17 @@ Most first-party services track the floating `ghcr.io/nxthdr/*:main` tag via a `
    - `docker_image` resource
    - `docker_container` resource
    - Network attachments, volumes, environment variables
-4. Run `make apply`
+4. Run `make sync-config`, then `terraform -chdir=terraform apply -target=docker_image.<name> -target=docker_container.<name>`
 
 ### Add New IXP Server
 1. Add host to `inventory/inventory.yml` under the `ixp` group
 2. Add per-host configs under `templates/config/ixp/{hostname}/` (`bird/`, `wireguard/`)
-3. Run `terraform -chdir=./terraform init` then `make apply`
+3. Run `make render-terraform` and `terraform -chdir=./terraform init`
+4. Run `make ixp-setup` (user, Docker, hsflowd, rsyslog, `install-bird.yml` including the forwarding play, WireGuard packages)
+5. Run `playbooks/install-peerlab-nat.yml --limit <host>` (not part of `ixp-setup`) and, for a host with `bird_image:`, `playbooks/install-bird-docker.yml --limit <host>` (installs the `birdc` wrapper)
+6. Run `make sync-bird` / `make sync-wireguard` (with `--limit <host>` via `ansible-playbook` to keep the blast radius small), `make sync-config`, then `terraform -chdir=terraform apply -target=module.ixp_<host>`
 
-The provider block, module call, and config rendering are all generated automatically from inventory.
+The provider block, module call, and config rendering are all generated automatically from inventory. `make ixp` does steps 4 and 6 in one go, but its final step is an untargeted `make apply`.
 
 ### Add New VLT Server
 
@@ -325,7 +370,7 @@ make render-terraform && terraform -chdir=./terraform init && make vlt
 3. Run `terraform -chdir=./terraform init` (to pick up new provider aliases)
 4. Run `make vlt-infrastructure` — provisions the Vultr server and DNS. **Must complete before the next step** so Terraform state has the server's IPs (required to render the BIRD config).
 5. Run `make vlt-setup` — installs OS packages, Docker, BIRD binary, network config. Note: `vlt-setup` requires the initial root SSH password from the Vultr console for servers where SSH key injection did not succeed. **`vlt-setup` does NOT start BIRD** — the binary is installed but the service file and config are not deployed yet.
-6. Run `make vlt-config` — deploys rendered BIRD config + systemd service, **starts BIRD**, then runs `make apply` to deploy Saimiris/Alloy containers.
+6. Run `make vlt-config` — deploys rendered BIRD config + systemd service, **starts BIRD**, then runs `make apply` (untargeted: check `terraform -chdir=terraform plan` for unrelated image bumps first) to deploy Saimiris/Alloy containers.
 
 **Important:** VLT server configs (BIRD, Saimiris, Alloy) are all **template-based** from the shared `templates/config/vlt/` (IXP, by contrast, uses per-host `templates/config/ixp/{hostname}/` templates; neither group uses a static `networks/` directory). The BIRD config is rendered with the server's actual IPv6 address from Terraform output. `render_config.py` will exit with an error if a VLT host in inventory is missing from Terraform state — this means `vlt-infrastructure` must run before `vlt-setup`/`vlt-config`.
 
@@ -446,7 +491,7 @@ infrastructure/
 ├── templates/
 │   ├── config/            # Jinja2 templates for configs
 │   │   ├── core/          # Core server configs
-│   │   ├── ixp/           # Shared IXP configs
+│   │   ├── ixp/           # Per-host IXP configs ({hostname}/)
 │   │   ├── vlt/           # Shared VLT configs
 │   │   └── shared/        # Common configs
 │   └── terraform/         # Jinja2 template for tfvars
@@ -490,7 +535,7 @@ Available in Jinja2 templates:
 
 - `terraform.tfstate` is git ignored (not committed)
 - State managed locally on deployment machine
-- **Single point of failure.** 172 resources, no remote backend, no locking, and
+- **Single point of failure.** No remote backend, no locking, and
   `terraform.tfstate.backup` is one step of history. It also contains plaintext
   secrets (`POSTGRES_PASSWORD`, several `*_password`), so it cannot simply be
   committed. Migrating to an S3-compatible backend with versioning and
@@ -583,7 +628,7 @@ Some tasks require manual intervention:
 
 Alerts flow through: **Prometheus → Alertmanager → Hookshot webhook → Matrix room**
 
-**To read/triage what is firing right now, use the `check-alerts` skill** (`.claude/skills/check-alerts/`). It fetches the internal Alertmanager v2 API from the core host (no vault, no basic-auth — the public endpoint's password is in `secrets.yml`, and decrypting it is blocked by the auto-classifier) and separates real alerts from known-noise (Frankfurt LocIX BGP outage, VLT OOM flaps). Don't hand-roll the curl.
+**To read/triage what is firing right now, use the `check-alerts` skill** (`.claude/skills/check-alerts/`). It fetches the internal Alertmanager v2 API from the core host (no vault, no basic-auth — the public endpoint's password is in `secrets.yml`, and decrypting it is blocked by the auto-classifier) and separates real alerts from known-noise (the Frankfurt LocIX BGP outage). `Host_Out_Of_Memory` on a VLT host is **not** noise: triage attaches a diagnostic hint to it and keeps it in NEEDS ATTENTION. Don't hand-roll the curl.
 
 - **Prometheus** scrapes all services and evaluates alert rules from `templates/config/core/coreams01/prometheus/config/alerts.yml`
 - **Alertmanager** receives firing/resolved alerts and forwards them to the Hookshot generic webhook
@@ -645,7 +690,7 @@ The old `registration_shared_secret` flow in Synapse admin API is inert post-mig
 - Test with: `make edit-secrets`
 
 ### Ansible connection fails
-- Verify SSH access: `ssh nxthdr@{hostname}.infra.nxthdr.dev`
+- Verify SSH access: `ssh nxthdr@{location}.{group}.infra.nxthdr.dev` (e.g. `ams01.ixp.infra.nxthdr.dev`)
 - Check inventory file for correct `ansible_host`
 
 ### Rendering fails
@@ -662,7 +707,7 @@ The old `registration_shared_secret` flow in Synapse admin API is inert post-mig
    backend, no locking). `terraform.tfstate.backup` is only one step of history.
    Losing it means Terraform no longer knows the 3 Vultr instances exist and the
    next `make apply` would try to **create new ones**. Copy it somewhere safe
-   before anything invasive. See "Backups" below.
+   before anything invasive. See "Backups" above.
 4. **Use descriptive commit messages:** Infrastructure changes should be well-documented
 5. **Test on single host first:** For multi-host changes, test on one server before rolling out
 6. **Keep secrets secure:** Never commit `.password` or `.rendered/` directory
@@ -673,7 +718,8 @@ The old `registration_shared_secret` flow in Synapse admin API is inert post-mig
 | Task | Command | Requires Sudo |
 |------|---------|---------------|
 | VLT agent status | `make vlt-status` | Yes |
-| Full deployment | `make apply` | No |
+| Deploy changed resources | `make sync-config` then `terraform -chdir=terraform apply -target=<resource>` | No |
+| Untargeted deployment (avoid: applies every queued image bump) | `make apply` | No |
 | Render configs | `make render` | No |
 | Sync configs | `make sync-config` | No |
 | Update BIRD | `make sync-bird` | Yes |

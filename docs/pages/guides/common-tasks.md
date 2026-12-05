@@ -7,23 +7,26 @@ This is the hub for day-to-day operations. The [Operations & Tooling](../referen
 ### Update Container Configuration
 
 1. Edit template: `templates/config/core/coreams01/{service}/config/{file}.j2`
-2. Run: `make apply`
-3. If needed: `docker restart {container}`
+2. Run: `make sync-config` (renders and rsyncs)
+3. Restart the container: `docker restart {container}`
 
 ### Update Container Image
 
 1. For core: edit `terraform/coreams01.tf`
 2. For IXP: edit `terraform/modules/ixp/main.tf` (applies to all IXP servers)
 3. For VLT: edit `terraform/modules/vlt-containers/main.tf` (applies to all VLT servers)
-4. Run: `make apply`
+4. Run `terraform -chdir=terraform plan`, then apply only what you changed:
+   `terraform -chdir=terraform apply -target=docker_image.{name} -target=docker_container.{name}`
+   (for module resources: `-target=module.ixp_{hostname}` or `-target=module.vlt_{hostname}`)
 
 ## Network Configuration
 
 ### Update BIRD
 
 1. Edit the template: `templates/config/ixp/{hostname}/bird/bird.conf.j2` (IXP) or `templates/config/vlt/bird/bird.conf.j2` (VLT)
-2. Run: `make sync-bird` (requires sudo password; targets `ixp`+`vlt`, not core)
-3. Verify: `sudo birdc show status`
+2. Run: `make render-config` (`sync-bird` does not render)
+3. Run: `make sync-bird` (requires sudo password; targets `ixp`+`vlt`, not core)
+4. Verify: `sudo birdc show status`
 
 ### Update WireGuard
 
@@ -39,21 +42,22 @@ This is the hub for day-to-day operations. The [Operations & Tooling](../referen
 make edit-secrets
 ```
 
-Add secrets in YAML format, use in templates as `{{ secrets.key_name }}`.
+Add secrets in YAML format. The vault's top-level keys are merged directly into the template context, so a key `foo: {bar: ...}` is used as `{{ foo.bar }}` (there is no `secrets.` prefix).
 
 ### Rotate a Secret
 
 1. Run: `make edit-secrets`
 2. Change the value
-3. Run: `make apply`
-4. Restart affected containers
+3. Run: `make sync-config` (re-renders config files and `terraform/terraform.tfvars`)
+4. Restart affected containers, or, if the secret reaches a container through Terraform variables, apply that container with `-target`
 
 ## Template Management
 
 ### Add Configuration File
 
-1. Create: `templates/config/{group}/{hostname}/{service}/config/file.j2`
-2. Run: `make apply`
+1. Create: `templates/config/{group}/{hostname}/{service}/config/file.j2` (VLT: `templates/config/vlt/{service}/...`)
+2. Run: `make sync-config`
+3. Mount it in the container (Terraform) and apply that container with `-target`, or restart the container if it is already mounted
 
 ### Test Rendering
 
@@ -66,7 +70,7 @@ cat .rendered/{hostname}/{service}/config/{file}
 
 - `{{ inventory_hostname }}` - Host name
 - `{{ ansible_host }}` - Server FQDN
-- `{{ secrets.key }}` - From secrets.yml
+- `{{ key }}` - Any top-level key from secrets.yml (no `secrets.` prefix)
 - Group/host vars from inventory.yml
 
 ## VLT Server Management
@@ -98,11 +102,21 @@ This compares inventory with Terraform state, shows which servers will be destro
 
 ## Deployment
 
-### Full Deployment
+### Targeted Deployment (default)
+
+```bash
+make sync-config
+terraform -chdir=./terraform plan
+terraform -chdir=./terraform apply -target=<resource>
+```
+
+### Untargeted Deployment
 
 ```bash
 make apply
 ```
+
+Avoid this: it ends in an untargeted `terraform apply -auto-approve`, which also applies every queued Renovate image bump at once and has caused outages.
 
 ### Config Only
 

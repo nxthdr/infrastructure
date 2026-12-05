@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: Safely deploy infrastructure changes via `make apply`. Renders configs, runs terraform plan, pauses for explicit user confirmation, applies, then verifies the fleet with the health-check logic. Use when the user wants to push pending changes to the infrastructure. Always pauses before applying — never auto-applies.
+description: Safely deploy infrastructure changes with a scoped `terraform apply -target=...` (never an untargeted `make apply` by default). Renders and syncs configs, runs terraform plan, pauses for explicit user confirmation, applies only the intended resources, then verifies the fleet with the health-check logic. Use when the user wants to push pending changes to the infrastructure. Always pauses before applying — never auto-applies.
 ---
 
 # Deploy
@@ -71,15 +71,14 @@ Other failure modes (missing secret key, undefined template variable, VLT host n
 terraform -chdir=./terraform plan
 ```
 
-Show the plan output to the user. Summarize the meaningful parts (containers added/removed/changed, image bumps, network changes). If the plan is empty (`No changes`), tell the user — the deploy is a no-op at the Terraform level, but `make apply` will still re-sync configs and may restart containers if their rendered config changed. Ask whether to proceed.
+Show the plan output to the user. Summarize the meaningful parts (containers added/removed/changed, image bumps, network changes). If the plan is empty (`No changes`), tell the user: the deploy is a no-op at the Terraform level, and a config-only change just needs `make sync-config` plus a container restart. Ask whether to proceed.
 
-> ⚠️ **`make apply` is an untargeted, fleet-wide apply.** Most containers track floating tags (`ghcr.io/nxthdr/*:main`, `caddy:latest`) via `pull_triggers` on the registry digest, so the plan replaces **every** service whose upstream image has drifted since the last apply — not just the one you set out to deploy. A single-service intent (e.g. "deploy docs") routinely shows up alongside incidental replacements: `saimiris` on the VLT probing hosts, `synapse`/`mas` (Matrix auth), `proxy`/`proxy-ipv4` (edge), the gateways, collectors, etc.
+> ⚠️ **An untargeted plan shows the whole fleet's drift.** First-party containers track floating tags (`ghcr.io/nxthdr/*:main`, plus third-party `:latest` such as tailscale and bgpalerter) via `pull_triggers` on the registry digest, and Renovate queues version bumps in the `.tf` files, so the plan replaces **every** service whose image has drifted since the last apply, not just the one you set out to deploy. (Caddy is pinned to `caddy:2.11` in `terraform/coreams01.tf`.) A single-service intent (e.g. "deploy docs") routinely shows up alongside incidental replacements: `saimiris` on the VLT probing hosts, `synapse`/`mas` (Matrix auth), `proxy`/`proxy-ipv4` (edge), the gateways, collectors, etc.
 >
-> In your Phase 5 summary, **separate intended changes from incidental drift** and name the impact of the incidental ones (probing restarts, auth/proxy blips). If the user only wants one service, offer a scoped apply instead of `make apply` (which can't target):
+> In your Phase 5 summary, **separate intended changes from incidental drift** and name the impact of the incidental ones (probing restarts, auth/proxy blips). Then propose the `-target` list for the intended changes only (Phase 6). To check exactly what that will do, plan with the same targets:
 >
 > ```bash
-> # only run sync-config first if that service mounts rendered config
-> terraform -chdir=./terraform apply -target=docker_image.<svc> -target=docker_container.<svc>
+> terraform -chdir=./terraform plan -target=docker_image.<svc> -target=docker_container.<svc>
 > ```
 
 ### Phase 5 — Confirm
@@ -88,15 +87,20 @@ Show the plan output to the user. Summarize the meaningful parts (containers add
 
 Do not proceed without an affirmative answer in this turn. If the user wants changes, return to Phase 3.
 
-### Phase 6 — Apply
+### Phase 6 — Apply (scoped)
 
 ```bash
-make apply
+# only if a rendered config changed (sync-config re-renders, then rsyncs)
+make sync-config
+# apply only the resources the user approved
+terraform -chdir=./terraform apply -target=docker_image.<svc> -target=docker_container.<svc>
 ```
 
-This runs `render` → `sync-config` → `terraform apply -auto-approve`. Stream output to the user. If it fails partway:
+Module resources are targeted per host: `-target=module.ixp_<host>` or `-target=module.vlt_<host>`. Stream output to the user. If it fails partway:
 - Note which step failed (`sync-config` is Ansible/rsync; `apply` is Terraform).
 - Do not retry automatically. Show the error and let the user decide.
+
+Use `make apply` (render, sync-config, then an untargeted `terraform apply -auto-approve`) **only** when the user explicitly asks to apply everything after seeing the full plan. It applies every queued Renovate bump at once and has caused outages.
 
 ### Phase 7 — Verify
 
@@ -116,7 +120,7 @@ Invoke the same checks as `/health-check`:
 3. BIRD is running on `ixp:vlt` (`pgrep -x bird`, no sudo needed; works whether BIRD runs under systemd or in the `bird` container).
 4. Content-level check for any web service that was deployed: `curl` the public URL and assert HTTP 200 (the Prometheus jobs for `docs`/`blog`/`nxthdr_dev`/`peers` scrape Caddy's admin port `:2019`, which only proves the process is up — not that the site serves valid content).
 
-**Wait ~30 seconds** after `make apply` returns before running pipeline freshness checks — containers may still be restarting and Kafka consumers need a moment to catch up.
+**Wait ~30 seconds** after the apply returns before running pipeline freshness checks — containers may still be restarting and Kafka consumers need a moment to catch up.
 
 Report:
 - Containers added / removed / image-changed (from the diff).
@@ -131,7 +135,7 @@ rm -f /tmp/deploy-baseline.txt
 
 ## Common deploy variants
 
-- **Config-only change** (no Terraform diff): the user may prefer the faster path described in `CLAUDE.md` → "Config-only changes (no Terraform)". Offer this if the plan is empty: `make sync-config` + `docker restart <container>`.
+- **Config-only change** (no Terraform diff): the user may prefer the faster path described in `CLAUDE.md` → "Update Container Configuration". Offer this if the plan is empty: `make sync-config` + `docker restart <container>`.
 - **BIRD-only change**: not handled by `/deploy`. Point the user at `make sync-bird` (requires sudo password).
 - **WireGuard-only change**: not handled by `/deploy`. Point the user at `make sync-wireguard` (requires sudo password).
 - **New VLT server**: this skill is not the right tool. Point the user at `make vlt` (full sequence) or the step-by-step in `CLAUDE.md`.
@@ -139,6 +143,7 @@ rm -f /tmp/deploy-baseline.txt
 ## Safety rules
 
 - **Never** run `make apply` or `terraform apply` before showing the plan and getting explicit user approval in Phase 5.
+- **Default to `-target`.** Run an untargeted apply (`make apply`) only on the user's explicit request.
 - **Never** run `terraform destroy`, `make destroy`, or `make vlt-prune` from this skill.
 - **Never** edit `secrets/secrets.yml` from this skill.
 - **Never** skip Phase 4 (plan). Even for "just a quick config change", show the plan.

@@ -94,21 +94,24 @@ Expire (delete) a silence early:
 curl -s -u admin:PASSWORD -X DELETE https://alertmanager.nxthdr.dev/api/v2/silence/<silence-id>
 ```
 
-## Currently tracked outages
+## Past outage silences (history)
 
-Two upstream BGP outages are currently silenced, both **provider-side** — no
-BIRD or host change will fix either, so re-diagnosing them from scratch each
-time they resurface is wasted effort. Note the differing expiries: they encode
-how long each is expected to last, so a short one coming back is a signal, not
-noise.
+The silences below were created for upstream BGP outages, all **provider-side**
+(no BIRD or host change could fix them). They have all expired; they are kept
+as worked examples of how to scope a silence. Check the live list (above, or
+the `/check-alerts` skill) for what is silenced now. The expiries encoded how
+long each outage was expected to last, so a short one coming back was a signal,
+not noise.
 
-| Silence | Scope | Expires | Cause |
+| Silence | Scope | Expired | Cause |
 |---|---|---|---|
 | `154459ab` | `ixpfra01`, `name=~HE\|Cloudflare\|LocIXRS[0-9]` | 2026-09-25 | LocIX/iFog Frankfurt outage (RS2/RS3/Cloudflare down since 2026-05-11, HE/RS1 since 2026-06-12) |
 | `88c636ac` | `ixpfra01`, `name=FogIXPRS1` | 2026-09-06 | FogIXP route server RS1 pulled from service 2026-08-30 (**7 days on purpose** — expected back) |
 
-No silence covers `peerlab_*` sessions on those hosts, so participant sessions
-still page normally — and none covers `FogIXPRS2`.
+None of them covered `peerlab_*` sessions, so participant sessions kept paging
+normally, and none covered `FogIXPRS2`. The Frankfurt LocIX outage is the one
+that recurs: `triage.py` in the `check-alerts` skill treats it as known noise,
+and the matcher above is the one to reuse when it needs a new silence.
 
 The NL-IX silence (`773699ad`) was **expired early on 2026-09-03** when that
 outage resolved. Expiring a stale silence is part of closing an incident: left

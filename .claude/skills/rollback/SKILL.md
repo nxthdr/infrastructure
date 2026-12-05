@@ -9,7 +9,7 @@ Roll back a single service to a known-good image after an update broke it. This 
 
 ## Why rollback is not just "re-apply"
 
-Most nxthdr first-party services track the **floating `:main` tag** with this pattern (e.g. risotto at `terraform/coreams01.tf:610`):
+Most nxthdr first-party services track the **floating `:main` tag** with this pattern (e.g. risotto in `terraform/coreams01.tf`):
 
 ```hcl
 data "docker_registry_image" "risotto" {
@@ -26,18 +26,18 @@ Two consequences that define this whole procedure:
 1. **The running version is not recorded in git.** It's whatever `:main` resolved to at the last apply. There is no commit to `git revert`.
 2. **Re-applying does NOT roll back.** The `data` source re-reads the registry every plan, so another `make apply` just re-pulls the same broken `:main`. **To roll back you must repoint the reference at an immutable image** (a digest, or an immutable tag), then apply.
 
-The previous image is almost always still on the host (Docker doesn't auto-prune), and `log_opts` embeds `{{.ImageFullID}}` (e.g. `coreams01.tf:636`), so Loki also has a record of the prior image ID. That's how you recover the last-good target.
+The previous image is usually still on the host: Docker does not prune on its own, and the weekly `docker-prune.timer` (installed by `make docker-maintenance`, `playbooks/install-docker-maintenance.yml`) only removes unused images created more than 14 days ago (the `until=` filter looks at the image's build time, not when it was pulled). `log_opts` embeds `{{.ImageFullID}}` in every container's log tag (see `terraform/coreams01.tf`), so Loki also has a record of the prior image ID. That's how you recover the last-good target.
 
 ## Which services float (and where to edit)
 
 | Service(s) | Tag | File | Pattern | Scope |
 |---|---|---|---|---|
 | risotto, pesto, saimiris-gateway, peerlab-gateway, nxthdr.dev, blog, docs, peers | `ghcr.io/nxthdr/<svc>:main` | `terraform/coreams01.tf` | data-source + `pull_triggers` → **re-pulls every apply** | core only |
-| **saimiris** | `ghcr.io/nxthdr/saimiris:main` | `terraform/modules/vlt-containers/main.tf:181` | data-source + `pull_triggers` | **all VLT hosts** (shared module) |
-| tailscale | `tailscale/tailscale:latest` | `terraform/modules/ixp/main.tf:197` | plain `docker_image` (no `pull_triggers`) → only pulls if image absent | all IXP hosts |
-| bgpalerter | `nttgin/bgpalerter:latest` | `terraform/coreams01.tf:1193` | plain `docker_image` | core only |
+| **saimiris** | `ghcr.io/nxthdr/saimiris:main` | `terraform/modules/vlt-containers/main.tf` | data-source + `pull_triggers` | **all VLT hosts** (shared module) |
+| tailscale | `tailscale/tailscale:latest` | `terraform/modules/ixp/main.tf` | plain `docker_image` (no `pull_triggers`) → only pulls if image absent | all IXP hosts |
+| bgpalerter | `nttgin/bgpalerter:latest` | `terraform/coreams01.tf` | plain `docker_image` | core only |
 
-Everything else is pinned to an explicit version (`clickhouse:26.5.1`, `prometheus:v3.12.0`, …). Those don't drift — to roll one back, just `git revert` the version-bump commit and `/deploy`; this skill is overkill for them.
+Everything else is pinned to an explicit version in the `.tf` files (e.g. ClickHouse and Prometheus: read the current tag from their `docker_image` resources in `terraform/coreams01.tf`). Those don't drift — to roll one back, just `git revert` the version-bump commit and `/deploy`; this skill is overkill for them.
 
 > ⚠️ **Editing a shared module rolls back the whole group.** `modules/vlt-containers` and `modules/ixp` are instantiated per host (`module.vlt_<host>`, `module.ixp_<host>`). There is no per-host override — pinning `saimiris` in the vlt-containers module pins it on **every** VLT host at once. That's usually what you want for a bad image, but say so to the user.
 
