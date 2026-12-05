@@ -19,16 +19,28 @@
       dest: /etc/bird/peerlab.conf
     ignore_errors: yes
 
+  # Hosts with `bird_image:` run BIRD in Docker (install-bird-docker.yml):
+  # no systemd unit, and the config directory is bind-mounted into the
+  # container, so a `birdc configure` through the host wrapper applies it.
   - name: Copy systemd file
     ansible.builtin.copy:
       src: "{{ base_dir }}/templates/config/shared/bird/bird.service"
       dest: /lib/systemd/system/bird.service
+    when: bird_image is not defined
 
   - name: Reload systemd
     ansible.builtin.command: systemctl daemon-reload
+    when: bird_image is not defined
 
   - name: Enable and reload bird
     ansible.builtin.systemd_service:
       enabled: true
       state: reloaded
       name: bird
+    when: bird_image is not defined
+
+  - name: Reconfigure the BIRD container
+    ansible.builtin.command: /usr/local/sbin/birdc configure
+    register: configure
+    failed_when: "'Reconfigur' not in configure.stdout"
+    when: bird_image is defined

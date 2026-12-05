@@ -18,6 +18,7 @@ module "ixp_ixpams02" {
   }
   hostname          = "ixpams02"
   headscale_authkey = var.headscale_authkey
+  bird_image        = "ghcr.io/nxthdr/bird:3.3.3"
 }
 
 module "ixp_ixpfra01" {

@@ -124,6 +124,7 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 **Process:**
 - Runs `playbooks/sync-bird.yml` with sudo (requires BECOME password)
 - For **both IXP and VLT servers**: copies the **rendered** config `.rendered/{hostname}/bird/bird.conf` → `/etc/bird/bird.conf` (and `peerlab.conf` if present), then reloads BIRD. Both groups' configs are Jinja2 templates under `templates/config/{ixp,vlt}/...`.
+- **BIRD in Docker (IXP, opt-in per host):** a host with `bird_image: ghcr.io/nxthdr/bird:<version>` in `inventory.yml` runs BIRD as the Terraform-managed `bird` container (`modules/ixp`, host network, `/etc/bird` mounted read-only, socket kept at `/usr/local/var/run/bird.ctl`) instead of the systemd service. The image is built in `nxthdr/docker-images`. `/usr/local/sbin/birdc` on such a host is a wrapper around `docker exec bird birdc`, so `sudo birdc ...`, `sync-bird` (which then skips the unit and runs `birdc configure`) and peerlab-bird-config work unchanged; `install-bird.yml` skips the host. Cutover and rollback steps are in `playbooks/install-bird-docker.yml`. Check BIRD is up with `pgrep -x bird`, not `systemctl is-active bird`.
 - Core BIRD is **not** managed by `sync-bird` (the playbook only targets `ixp, vlt`). `sync-config` rsyncs the rendered core config to `/home/nxthdr/bird/`, but applying it to `/etc/bird/bird.conf` on coreams01 is manual (`sudo cp` + `sudo birdc configure`).
 
 > ⚠️ **`sync-bird` blast radius is `ixp` + `vlt`, and it deploys from `.rendered/`,

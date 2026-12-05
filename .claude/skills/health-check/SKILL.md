@@ -80,11 +80,11 @@ A `1970-01-01` `latest` value means no rows matched the time filter (i.e. the pi
 ### 3. BIRD service status (ixp + vlt)
 
 ```bash
-ansible -i inventory/inventory.yml 'ixp:vlt' \
-  -a 'systemctl is-active bird' --one-line 2>/dev/null
+ansible -i inventory/inventory.yml 'ixp:vlt' -m shell \
+  -a 'pgrep -x bird >/dev/null && echo active || echo down' --one-line 2>/dev/null
 ```
 
-Flag any host where the service is not `active`. For deeper BIRD diagnostics (peer state, route counts) the user can run `make vlt-status` — that uses sudo and shows `birdc show protocols`. Don't run it automatically (it prompts for a password).
+Flag any host that prints `down`. `pgrep` covers both setups: BIRD as the systemd `bird` service and BIRD in the `bird` container (hosts with `bird_image:` in inventory), whose process is visible on the host too. For deeper BIRD diagnostics (peer state, route counts) the user can run `make vlt-status` — that uses sudo and shows `birdc show protocols`. Don't run it automatically (it prompts for a password).
 
 ### 4. Disk and load (optional, only if other checks pass)
 

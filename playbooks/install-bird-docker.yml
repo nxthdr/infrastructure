@@ -1,0 +1,87 @@
+# ansible-playbook -i inventory/ playbooks/install-bird-docker.yml --limit <host>
+#
+# Moves a host's BIRD from the systemd service (source-built binary, see
+# install-bird.yml) to the `bird` container managed by Terraform (modules/ixp).
+# Only hosts with `bird_image:` in inventory.yml are touched.
+#
+# Cutover, one host at a time:
+#   1. Set `bird_image: ghcr.io/nxthdr/bird:<version>` on the host in
+#      inventory/inventory.yml and run `make render-terraform`.
+#   2. Run this playbook with --limit <host>. BGP goes down when it stops the
+#      systemd unit.
+#   3. cd terraform && terraform apply \
+#        -target=module.ixp_<host>.docker_image.bird \
+#        -target=module.ixp_<host>.docker_container.bird
+#      BGP comes back when the container starts (the image is already pulled,
+#      so the gap is the length of the apply).
+#
+# Afterwards `birdc` on the host is a wrapper around `docker exec bird birdc`,
+# so sync-bird, peerlab-bird-config and manual `sudo birdc ...` keep working.
+# The control socket stays at /usr/local/var/run/bird.ctl for bird_exporter.
+#
+# Rollback: `docker rm -f bird`, remove `bird_image:` (render, apply),
+# `cp /usr/local/sbin/birdc.native /usr/local/sbin/birdc`,
+# `systemctl enable --now bird`.
+---
+- hosts: ixp
+  become: yes
+  tasks:
+  - name: Skip hosts that keep BIRD under systemd
+    ansible.builtin.meta: end_host
+    when: bird_image is not defined
+
+  - name: Pull the BIRD image ahead of the cutover
+    ansible.builtin.command: docker pull {{ bird_image }}
+    register: pull
+    changed_when: "'Downloaded newer image' in pull.stdout"
+
+  - name: Check that the containerized BIRD parses the current config
+    ansible.builtin.command: >
+      docker run --rm -v /etc/bird:/etc/bird:ro {{ bird_image }}
+      bird -p -c /etc/bird/bird.conf
+    changed_when: false
+
+  - name: Look for the systemd BIRD unit
+    ansible.builtin.command: systemctl show bird -p LoadState --value
+    register: unit_state
+    changed_when: false
+
+  # Before the wrapper goes in: the unit's ExecStop runs /usr/local/sbin/birdc
+  # down, which must still be the native client talking to the native daemon.
+  - name: Stop and disable the systemd BIRD (BGP is down until the container starts)
+    ansible.builtin.systemd_service:
+      name: bird
+      state: stopped
+      enabled: false
+    when: unit_state.stdout == 'loaded'
+
+  - name: Look at the current birdc
+    ansible.builtin.stat:
+      path: /usr/local/sbin/birdc
+    register: birdc
+
+  - name: Keep the native birdc for rollback
+    ansible.builtin.command: cp -p /usr/local/sbin/birdc /usr/local/sbin/birdc.native
+    args:
+      creates: /usr/local/sbin/birdc.native
+    when: birdc.stat.exists
+
+  - name: Keep the control socket directory
+    ansible.builtin.file:
+      path: /usr/local/var/run
+      state: directory
+      mode: "0755"
+
+  - name: Install the birdc wrapper
+    ansible.builtin.copy:
+      dest: /usr/local/sbin/birdc
+      mode: "0755"
+      content: |
+        #!/bin/sh
+        # Managed by playbooks/install-bird-docker.yml: BIRD runs in the `bird`
+        # container, so run its client there. The native client, if any, is
+        # kept as /usr/local/sbin/birdc.native.
+        if [ -t 0 ] && [ -t 1 ]; then
+          exec docker exec -it bird birdc "$@"
+        fi
+        exec docker exec -i bird birdc "$@"
