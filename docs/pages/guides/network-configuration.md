@@ -247,17 +247,12 @@ PresharedKey = {{ wireguard.psk.coreams01_ixpfra01 }}
 
 ### Docker Firewall Rules
 
-By default, Docker networks are isolated. To allow external access:
+Docker sets the IPv6 FORWARD policy to DROP and adds raw PREROUTING DROP rules for container addresses. `playbooks/install-core-firewall.yml` installs the `docker-dmz-ip6tables` service and timer on coreams01, which re-apply after every Docker restart (and every minute):
 
-```bash
-ssh nxthdr@ams01.core.infra.nxthdr.dev
-sudo ip6tables -I DOCKER-USER -d 2a06:de00:50:cafe:100::/80 -j ACCEPT
-```
+- a `DOCKER-USER` ACCEPT for the DMZ `2a06:de00:50:cafe:100::/80`, so routed traffic reaches the DMZ containers
+- raw PREROUTING ACCEPT rules for each published DMZ service port (proxy 80/443, Kafka 9093, BMP 4000, sFlow 6343, RTR 3323/8323)
 
-This allows traffic to the DMZ network.
-
-!!! warning "Manual Configuration"
-    This firewall rule is not managed by the infrastructure code and must be applied manually.
+To expose a new DMZ port, add an `apply_rule` line to that playbook and run it. There is no iptables-persistent snapshot to update.
 
 ### View Current Rules
 

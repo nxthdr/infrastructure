@@ -1,0 +1,30 @@
+# ansible-playbook -i inventory/ playbooks/install-journald-limits.yml [--limit <host>]
+#
+# Caps the systemd journal. Left at the default (10% of the filesystem, up to
+# 4 GB), it took 2.2 to 4 GB on the IXP and VLT hosts' 9 to 61 GB disks.
+# Container logs are separate (json-file, capped per container in Terraform).
+---
+- hosts: core, ixp, vlt
+  become: yes
+  tasks:
+  - name: Create the journald drop-in directory
+    ansible.builtin.file:
+      path: /etc/systemd/journald.conf.d
+      state: directory
+      mode: "0755"
+
+  - name: Cap the persistent journal
+    ansible.builtin.copy:
+      dest: /etc/systemd/journald.conf.d/50-nxthdr-size.conf
+      content: |
+        [Journal]
+        SystemMaxUse=500M
+        SystemKeepFree=1G
+      mode: "0644"
+    notify: Restart journald
+
+  handlers:
+  - name: Restart journald
+    ansible.builtin.systemd_service:
+      name: systemd-journald
+      state: restarted
