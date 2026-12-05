@@ -214,6 +214,9 @@ Check with `sudo ip6tables -t nat -S POSTROUTING | grep PeerLab`.
 ### Journal size
 `playbooks/install-journald-limits.yml` caps the systemd journal at 500 MB on every host (`/etc/systemd/journald.conf.d/50-nxthdr-size.conf`). Run it on new hosts.
 
+### GRUB boot record (Ubuntu)
+`playbooks/install-grub-boot-fix.yml` adds a drop-in so Ubuntu 26.04's `grub2-common.service` waits for the `/boot` mount (otherwise it can fail after every reboot with `cannot read /boot/grub/grubenv`). Only coreams01 has the unit; Debian hosts are skipped.
+
 ### SSH host keys (post-quantum)
 `playbooks/install-openssh-backports.yml` installs OpenSSH from trixie-backports
 on the **Debian 13** hosts (VLT and every IXP host) and serves the hybrid

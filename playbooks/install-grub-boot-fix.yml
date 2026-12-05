@@ -1,0 +1,45 @@
+# ansible-playbook -i inventory/ playbooks/install-grub-boot-fix.yml [--limit <host>]
+#
+# Ubuntu 26.04 ships grub2-common.service ("Record successful boot for GRUB"),
+# which clears GRUB's recordfail flag after a good boot. It has no dependency on
+# the /boot mount, so on coreams01 (separate /boot partition) it can run first
+# and fail with "grub-editenv: error: cannot read `/boot/grub/grubenv':
+# Invalid argument", leaving a failed unit after every reboot. The drop-in
+# orders it after /boot is mounted.
+#
+# Hosts without the unit (Debian 13) are skipped.
+---
+- hosts: core, ixp, vlt
+  become: yes
+  tasks:
+  - name: Check for grub2-common.service
+    ansible.builtin.command: systemctl cat grub2-common.service
+    register: unit
+    changed_when: false
+    failed_when: false
+
+  - name: Skip hosts without the unit
+    ansible.builtin.meta: end_host
+    when: unit.rc != 0
+
+  - name: Create the drop-in directory
+    ansible.builtin.file:
+      path: /etc/systemd/system/grub2-common.service.d
+      state: directory
+      mode: "0755"
+
+  - name: Order grub2-common after the /boot mount
+    ansible.builtin.copy:
+      dest: /etc/systemd/system/grub2-common.service.d/10-nxthdr-boot-mount.conf
+      content: |
+        [Unit]
+        # Ubuntu 26.04: the unit can run before /boot is mounted and fail with
+        # "cannot read /boot/grub/grubenv: Invalid argument".
+        RequiresMountsFor=/boot
+      mode: "0644"
+    notify: Reload systemd
+
+  handlers:
+  - name: Reload systemd
+    ansible.builtin.systemd_service:
+      daemon_reload: yes
