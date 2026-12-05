@@ -171,11 +171,11 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 
 ### SSH host keys (post-quantum)
 `playbooks/install-openssh-backports.yml` installs OpenSSH from trixie-backports
-on the **Debian 13** hosts (VLT, ixpcdg01/02) and serves the hybrid
-`ssh-mldsa44-ed25519` host key next to the existing ones. Other hosts are
-skipped: bookworm-backports stops at 10.0, and coreams01 runs Ubuntu 24.04
-(9.6). Key exchange is post-quantum hybrid on every host already
-(`mlkem768x25519` from OpenSSH 10.0, `sntrup761x25519` on 9.x). unattended-upgrades is allowed to update the backported packages
+on the **Debian 13** hosts (VLT and every IXP host) and serves the hybrid
+`ssh-mldsa44-ed25519` host key next to the existing ones. coreams01 is
+skipped: it runs Ubuntu 26.04 LTS with OpenSSH 10.2, which negotiates
+`mlkem768x25519` key exchange but has no ML-DSA host key (that needs 10.6).
+unattended-upgrades is allowed to update the backported packages
 (`53nxthdr-backports`). New Debian 13 hosts: run it with `--limit <host>`.
 
 ## Certificate Management
