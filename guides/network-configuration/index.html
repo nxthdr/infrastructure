@@ -1869,24 +1869,21 @@
 </ul>
 <h2 id="firewall-configuration">Firewall Configuration<a class="headerlink" href="#firewall-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="docker-firewall-rules">Docker Firewall Rules<a class="headerlink" href="#docker-firewall-rules" title="Permanent link">&para;</a></h3>
-<p>By default, Docker networks are isolated. To allow external access:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-I<span class="w"> </span>DOCKER-USER<span class="w"> </span>-d<span class="w"> </span>2a06:de00:50:cafe:100::/80<span class="w"> </span>-j<span class="w"> </span>ACCEPT
-</span></code></pre></div>
-<p>This allows traffic to the DMZ network.</p>
-<div class="admonition warning">
-<p class="admonition-title">Manual Configuration</p>
-<p>This firewall rule is not managed by the infrastructure code and must be applied manually.</p>
-</div>
+<p>Docker sets the IPv6 FORWARD policy to DROP and adds raw PREROUTING DROP rules for container addresses. <code>playbooks/install-core-firewall.yml</code> installs the <code>docker-dmz-ip6tables</code> service and timer on coreams01, which re-apply after every Docker restart (and every minute):</p>
+<ul>
+<li>a <code>DOCKER-USER</code> ACCEPT for the DMZ <code>2a06:de00:50:cafe:100::/80</code>, so routed traffic reaches the DMZ containers</li>
+<li>raw PREROUTING ACCEPT rules for each published DMZ service port (proxy 80/443, Kafka 9093, BMP 4000, sFlow 6343, RTR 3323/8323)</li>
+</ul>
+<p>To expose a new DMZ port, add an <code>apply_rule</code> line to that playbook and run it. There is no iptables-persistent snapshot to update.</p>
 <h3 id="view-current-rules">View Current Rules<a class="headerlink" href="#view-current-rules" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-L<span class="w"> </span>DOCKER-USER<span class="w"> </span>-n<span class="w"> </span>-v
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-L<span class="w"> </span>DOCKER-USER<span class="w"> </span>-n<span class="w"> </span>-v
 </span></code></pre></div>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="bird-not-starting">BIRD Not Starting<a class="headerlink" href="#bird-not-starting" title="Permanent link">&para;</a></h3>
 <p><strong>Check logs</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>docker<span class="w"> </span>logs<span class="w"> </span>--tail<span class="w"> </span><span class="m">50</span><span class="w"> </span>bird<span class="w">        </span><span class="c1"># IXP hosts</span>
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>sudo<span class="w"> </span>journalctl<span class="w"> </span>-u<span class="w"> </span>bird<span class="w"> </span>-n<span class="w"> </span><span class="m">50</span><span class="w">     </span><span class="c1"># VLT and core</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>docker<span class="w"> </span>logs<span class="w"> </span>--tail<span class="w"> </span><span class="m">50</span><span class="w"> </span>bird<span class="w">        </span><span class="c1"># IXP hosts</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>sudo<span class="w"> </span>journalctl<span class="w"> </span>-u<span class="w"> </span>bird<span class="w"> </span>-n<span class="w"> </span><span class="m">50</span><span class="w">     </span><span class="c1"># VLT and core</span>
 </span></code></pre></div></p>
 <p><strong>Common issues</strong>:
 - Syntax error in config: <code>sudo birdc configure check</code> on a running BIRD. On an IXP host with BIRD down, parse it with the image: <code>docker run --rm -v /etc/bird:/etc/bird:ro &lt;bird_image&gt; bird -p -c /etc/bird/bird.conf</code>. On VLT/core: <code>sudo bird -p -c /etc/bird/bird.conf</code>
@@ -1894,33 +1891,33 @@
 - Do <strong>not</strong> <code>apt install bird2</code>: the Debian package lacks the BMP protocol, and purging it later deletes <code>/etc/bird/bird.conf</code>. BIRD is built from source (<code>install-bird.yml</code>) or shipped in the <code>ghcr.io/nxthdr/bird</code> image</p>
 <h3 id="ixp-host-not-forwarding-after-a-reboot">IXP Host Not Forwarding After a Reboot<a class="headerlink" href="#ixp-host-not-forwarding-after-a-reboot" title="Permanent link">&para;</a></h3>
 <p>Debian 13 ignores <code>/etc/sysctl.conf</code>. If IP forwarding is off when Docker starts, Docker turns it on itself and sets the iptables/ip6tables <code>FORWARD</code> policy to <code>DROP</code>, which black-holes transit traffic (about 13 hours of AMS outage on 2026-12-05). Forwarding is set in <code>/etc/sysctl.d/90-nxthdr-forwarding.conf</code> by the <code>forwarding</code>-tagged play:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>ansible-playbook<span class="w"> </span>-i<span class="w"> </span>inventory/<span class="w"> </span>playbooks/install-bird.yml<span class="w"> </span>--tags<span class="w"> </span>forwarding<span class="w"> </span>--limit<span class="w"> </span>&lt;host&gt;
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>ansible-playbook<span class="w"> </span>-i<span class="w"> </span>inventory/<span class="w"> </span>playbooks/install-bird.yml<span class="w"> </span>--tags<span class="w"> </span>forwarding<span class="w"> </span>--limit<span class="w"> </span>&lt;host&gt;
 </span></code></pre></div>
 <p>After rebooting an IXP host, check the policy:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>sudo<span class="w"> </span>iptables<span class="w"> </span>-S<span class="w"> </span>FORWARD<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1
-</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-S<span class="w"> </span>FORWARD<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>sudo<span class="w"> </span>iptables<span class="w"> </span>-S<span class="w"> </span>FORWARD<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-S<span class="w"> </span>FORWARD<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1
 </span></code></pre></div>
 <p><code>-P FORWARD DROP</code> on an IXP host is this bug. VLT hosts have a <code>DROP</code> policy from ufw on purpose.</p>
 <h3 id="peerlab-nat">PeerLab NAT<a class="headerlink" href="#peerlab-nat" title="Permanent link">&para;</a></h3>
 <p>PeerLab traffic leaving an IXP host on <code>tailscale0</code> is masqueraded by <code>peerlab-nat.service</code>, a oneshot unit installed by <code>playbooks/install-peerlab-nat.yml</code> (not part of <code>make ixp-setup</code>). Check it with:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>systemctl<span class="w"> </span>status<span class="w"> </span>peerlab-nat
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-t<span class="w"> </span>nat<span class="w"> </span>-S<span class="w"> </span>POSTROUTING<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>PeerLab
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>systemctl<span class="w"> </span>status<span class="w"> </span>peerlab-nat
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-t<span class="w"> </span>nat<span class="w"> </span>-S<span class="w"> </span>POSTROUTING<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>PeerLab
 </span></code></pre></div>
 <h3 id="wireguard-tunnel-down">WireGuard Tunnel Down<a class="headerlink" href="#wireguard-tunnel-down" title="Permanent link">&para;</a></h3>
 <p><strong>Check interface status</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>sudo<span class="w"> </span>wg<span class="w"> </span>show
-</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>sudo<span class="w"> </span>ip<span class="w"> </span>link<span class="w"> </span>show<span class="w"> </span>wg0
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>sudo<span class="w"> </span>wg<span class="w"> </span>show
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>sudo<span class="w"> </span>ip<span class="w"> </span>link<span class="w"> </span>show<span class="w"> </span>wg0
 </span></code></pre></div></p>
 <p><strong>Common issues</strong>:
 - Firewall blocking the UDP <code>ListenPort</code> of the interface (51821 or 51822, see the template)
 - Incorrect endpoint: Check <code>Endpoint</code> in config
 - Key mismatch: Verify public/private key pairs</p>
 <p><strong>Restart tunnel</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>wg-quick@wg0
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>wg-quick@wg0
 </span></code></pre></div></p>
 <h3 id="bgp-session-not-establishing">BGP Session Not Establishing<a class="headerlink" href="#bgp-session-not-establishing" title="Permanent link">&para;</a></h3>
 <p><strong>Check BIRD logs</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols<span class="w"> </span>all<span class="w"> </span>peer_name
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols<span class="w"> </span>all<span class="w"> </span>peer_name
 </span></code></pre></div></p>
 <p><strong>Common issues</strong>:
 - Incorrect neighbor IP
@@ -1928,30 +1925,30 @@
 - Firewall blocking TCP port 179
 - Peer not configured on remote side</p>
 <p><strong>Test connectivity</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>ping6<span class="w"> </span>&lt;peer_ipv6&gt;
-</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a>telnet<span class="w"> </span>&lt;peer_ipv6&gt;<span class="w"> </span><span class="m">179</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>ping6<span class="w"> </span>&lt;peer_ipv6&gt;
+</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>telnet<span class="w"> </span>&lt;peer_ipv6&gt;<span class="w"> </span><span class="m">179</span>
 </span></code></pre></div></p>
 <h3 id="routes-not-propagating">Routes Not Propagating<a class="headerlink" href="#routes-not-propagating" title="Permanent link">&para;</a></h3>
 <p><strong>Check export filters</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route<span class="w"> </span><span class="nb">export</span><span class="w"> </span>peer_name
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route<span class="w"> </span><span class="nb">export</span><span class="w"> </span>peer_name
 </span></code></pre></div></p>
 <p><strong>Verify static routes</strong> (protocol names differ per group: <code>tailscale_ipv4</code> on IXP hosts, <code>AnnResAnycast</code>/<code>AnnResUnicast</code>/<code>VultrUplinkPeer</code> on VLT, <code>AnnNXTHDR</code> on core):
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route<span class="w"> </span>protocol<span class="w"> </span>AnnNXTHDR
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route<span class="w"> </span>protocol<span class="w"> </span>AnnNXTHDR
 </span></code></pre></div></p>
 <p><strong>Check kernel routing table</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>ip<span class="w"> </span>-6<span class="w"> </span>route<span class="w"> </span>show
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>ip<span class="w"> </span>-6<span class="w"> </span>route<span class="w"> </span>show
 </span></code></pre></div></p>
 <h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Permanent link">&para;</a></h2>
 <ol>
 <li>
 <p><strong>Test BIRD config syntax</strong> before deploying:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>configure<span class="w"> </span>check<span class="w">                   </span><span class="c1"># any host with BIRD running</span>
-</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>sudo<span class="w"> </span>bird<span class="w"> </span>-p<span class="w"> </span>-c<span class="w"> </span>/etc/bird/bird.conf<span class="w">          </span><span class="c1"># VLT and core only (IXP hosts have no native binary)</span>
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>configure<span class="w"> </span>check<span class="w">                   </span><span class="c1"># any host with BIRD running</span>
+</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>sudo<span class="w"> </span>bird<span class="w"> </span>-p<span class="w"> </span>-c<span class="w"> </span>/etc/bird/bird.conf<span class="w">          </span><span class="c1"># VLT and core only (IXP hosts have no native binary)</span>
 </span></code></pre></div></p>
 </li>
 <li>
 <p><strong>Monitor BGP sessions</strong> after changes:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols
 </span></code></pre></div></p>
 </li>
 <li>
@@ -1995,7 +1992,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 19:32:45 UTC">December 5, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 19:49:55 UTC">December 5, 2026</span>
   </span>
 
     
