@@ -922,15 +922,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#currently-tracked-outages" class="md-nav__link">
+  <a href="#past-outage-silences-history" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Currently tracked outages
+        Past outage silences (history)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Currently tracked outages">
+    <nav class="md-nav" aria-label="Past outage silences (history)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1159,15 +1159,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#currently-tracked-outages" class="md-nav__link">
+  <a href="#past-outage-silences-history" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Currently tracked outages
+        Past outage silences (history)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Currently tracked outages">
+    <nav class="md-nav" aria-label="Past outage silences (history)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1361,18 +1361,19 @@ the backend network). Example, run from <code>coreams01</code>:</p>
 <p>Expire (delete) a silence early:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-u<span class="w"> </span>admin:PASSWORD<span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span>https://alertmanager.nxthdr.dev/api/v2/silence/&lt;silence-id&gt;
 </span></code></pre></div>
-<h2 id="currently-tracked-outages">Currently tracked outages<a class="headerlink" href="#currently-tracked-outages" title="Permanent link">&para;</a></h2>
-<p>Two upstream BGP outages are currently silenced, both <strong>provider-side</strong> — no
-BIRD or host change will fix either, so re-diagnosing them from scratch each
-time they resurface is wasted effort. Note the differing expiries: they encode
-how long each is expected to last, so a short one coming back is a signal, not
-noise.</p>
+<h2 id="past-outage-silences-history">Past outage silences (history)<a class="headerlink" href="#past-outage-silences-history" title="Permanent link">&para;</a></h2>
+<p>The silences below were created for upstream BGP outages, all <strong>provider-side</strong>
+(no BIRD or host change could fix them). They have all expired; they are kept
+as worked examples of how to scope a silence. Check the live list (above, or
+the <code>/check-alerts</code> skill) for what is silenced now. The expiries encoded how
+long each outage was expected to last, so a short one coming back was a signal,
+not noise.</p>
 <table>
 <thead>
 <tr>
 <th>Silence</th>
 <th>Scope</th>
-<th>Expires</th>
+<th>Expired</th>
 <th>Cause</th>
 </tr>
 </thead>
@@ -1391,8 +1392,10 @@ noise.</p>
 </tr>
 </tbody>
 </table>
-<p>No silence covers <code>peerlab_*</code> sessions on those hosts, so participant sessions
-still page normally — and none covers <code>FogIXPRS2</code>.</p>
+<p>None of them covered <code>peerlab_*</code> sessions, so participant sessions kept paging
+normally, and none covered <code>FogIXPRS2</code>. The Frankfurt LocIX outage is the one
+that recurs: <code>triage.py</code> in the <code>check-alerts</code> skill treats it as known noise,
+and the matcher above is the one to reuse when it needs a new silence.</p>
 <p>The NL-IX silence (<code>773699ad</code>) was <strong>expired early on 2026-09-03</strong> when that
 outage resolved. Expiring a stale silence is part of closing an incident: left
 alone it would have masked real NL-IX and HE failures on both Amsterdam hosts
@@ -1549,7 +1552,7 @@ broken again — and with no silences to lose, the only visible symptom is a pai
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 19:40:50 UTC">December 4, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 19:32:45 UTC">December 5, 2026</span>
   </span>
 
     

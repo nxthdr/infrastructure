@@ -861,10 +861,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#full-deployment" class="md-nav__link">
+  <a href="#targeted-deployment-default" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Full Deployment
+        Targeted Deployment (default)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#untargeted-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Untargeted Deployment
       
     </span>
   </a>
@@ -1483,10 +1494,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#full-deployment" class="md-nav__link">
+  <a href="#targeted-deployment-default" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Full Deployment
+        Targeted Deployment (default)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#untargeted-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Untargeted Deployment
       
     </span>
   </a>
@@ -1562,20 +1584,23 @@
 <h3 id="update-container-configuration">Update Container Configuration<a class="headerlink" href="#update-container-configuration" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Edit template: <code>templates/config/core/coreams01/{service}/config/{file}.j2</code></li>
-<li>Run: <code>make apply</code></li>
-<li>If needed: <code>docker restart {container}</code></li>
+<li>Run: <code>make sync-config</code> (renders and rsyncs)</li>
+<li>Restart the container: <code>docker restart {container}</code></li>
 </ol>
 <h3 id="update-container-image">Update Container Image<a class="headerlink" href="#update-container-image" title="Permanent link">&para;</a></h3>
 <ol>
 <li>For core: edit <code>terraform/coreams01.tf</code></li>
 <li>For IXP: edit <code>terraform/modules/ixp/main.tf</code> (applies to all IXP servers)</li>
 <li>For VLT: edit <code>terraform/modules/vlt-containers/main.tf</code> (applies to all VLT servers)</li>
-<li>Run: <code>make apply</code></li>
+<li>Run <code>terraform -chdir=terraform plan</code>, then apply only what you changed:
+   <code>terraform -chdir=terraform apply -target=docker_image.{name} -target=docker_container.{name}</code>
+   (for module resources: <code>-target=module.ixp_{hostname}</code> or <code>-target=module.vlt_{hostname}</code>)</li>
 </ol>
 <h2 id="network-configuration">Network Configuration<a class="headerlink" href="#network-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="update-bird">Update BIRD<a class="headerlink" href="#update-bird" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Edit the template: <code>templates/config/ixp/{hostname}/bird/bird.conf.j2</code> (IXP) or <code>templates/config/vlt/bird/bird.conf.j2</code> (VLT)</li>
+<li>Run: <code>make render-config</code> (<code>sync-bird</code> does not render)</li>
 <li>Run: <code>make sync-bird</code> (requires sudo password; targets <code>ixp</code>+<code>vlt</code>, not core)</li>
 <li>Verify: <code>sudo birdc show status</code></li>
 </ol>
@@ -1589,19 +1614,20 @@
 <h3 id="edit-secrets">Edit Secrets<a class="headerlink" href="#edit-secrets" title="Permanent link">&para;</a></h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>make<span class="w"> </span>edit-secrets
 </span></code></pre></div>
-<p>Add secrets in YAML format, use in templates as <code>{{ secrets.key_name }}</code>.</p>
+<p>Add secrets in YAML format. The vault's top-level keys are merged directly into the template context, so a key <code>foo: {bar: ...}</code> is used as <code>{{ foo.bar }}</code> (there is no <code>secrets.</code> prefix).</p>
 <h3 id="rotate-a-secret">Rotate a Secret<a class="headerlink" href="#rotate-a-secret" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Run: <code>make edit-secrets</code></li>
 <li>Change the value</li>
-<li>Run: <code>make apply</code></li>
-<li>Restart affected containers</li>
+<li>Run: <code>make sync-config</code> (re-renders config files and <code>terraform/terraform.tfvars</code>)</li>
+<li>Restart affected containers, or, if the secret reaches a container through Terraform variables, apply that container with <code>-target</code></li>
 </ol>
 <h2 id="template-management">Template Management<a class="headerlink" href="#template-management" title="Permanent link">&para;</a></h2>
 <h3 id="add-configuration-file">Add Configuration File<a class="headerlink" href="#add-configuration-file" title="Permanent link">&para;</a></h3>
 <ol>
-<li>Create: <code>templates/config/{group}/{hostname}/{service}/config/file.j2</code></li>
-<li>Run: <code>make apply</code></li>
+<li>Create: <code>templates/config/{group}/{hostname}/{service}/config/file.j2</code> (VLT: <code>templates/config/vlt/{service}/...</code>)</li>
+<li>Run: <code>make sync-config</code></li>
+<li>Mount it in the container (Terraform) and apply that container with <code>-target</code>, or restart the container if it is already mounted</li>
 </ol>
 <h3 id="test-rendering">Test Rendering<a class="headerlink" href="#test-rendering" title="Permanent link">&para;</a></h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>make<span class="w"> </span>render
@@ -1611,7 +1637,7 @@
 <ul>
 <li><code>{{ inventory_hostname }}</code> - Host name</li>
 <li><code>{{ ansible_host }}</code> - Server FQDN</li>
-<li><code>{{ secrets.key }}</code> - From secrets.yml</li>
+<li><code>{{ key }}</code> - Any top-level key from secrets.yml (no <code>secrets.</code> prefix)</li>
 <li>Group/host vars from inventory.yml</li>
 </ul>
 <h2 id="vlt-server-management">VLT Server Management<a class="headerlink" href="#vlt-server-management" title="Permanent link">&para;</a></h2>
@@ -1637,15 +1663,21 @@
 </ol>
 <p>This compares inventory with Terraform state, shows which servers will be destroyed, and asks for confirmation before proceeding. It handles Docker state cleanup, Terraform re-rendering, and Vultr VM destruction automatically.</p>
 <h2 id="deployment">Deployment<a class="headerlink" href="#deployment" title="Permanent link">&para;</a></h2>
-<h3 id="full-deployment">Full Deployment<a class="headerlink" href="#full-deployment" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>apply
+<h3 id="targeted-deployment-default">Targeted Deployment (default)<a class="headerlink" href="#targeted-deployment-default" title="Permanent link">&para;</a></h3>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>sync-config
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>terraform<span class="w"> </span>-chdir<span class="o">=</span>./terraform<span class="w"> </span>plan
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>terraform<span class="w"> </span>-chdir<span class="o">=</span>./terraform<span class="w"> </span>apply<span class="w"> </span>-target<span class="o">=</span>&lt;resource&gt;
 </span></code></pre></div>
+<h3 id="untargeted-deployment">Untargeted Deployment<a class="headerlink" href="#untargeted-deployment" title="Permanent link">&para;</a></h3>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>make<span class="w"> </span>apply
+</span></code></pre></div>
+<p>Avoid this: it ends in an untargeted <code>terraform apply -auto-approve</code>, which also applies every queued Renovate image bump at once and has caused outages.</p>
 <h3 id="config-only">Config Only<a class="headerlink" href="#config-only" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>make<span class="w"> </span>sync-config
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="c1"># Then restart containers manually</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>make<span class="w"> </span>sync-config
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="c1"># Then restart containers manually</span>
 </span></code></pre></div>
 <h3 id="preview-changes">Preview Changes<a class="headerlink" href="#preview-changes" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>terraform<span class="w"> </span>-chdir<span class="o">=</span>./terraform<span class="w"> </span>plan
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>terraform<span class="w"> </span>-chdir<span class="o">=</span>./terraform<span class="w"> </span>plan
 </span></code></pre></div>
 <h2 id="next-steps">Next Steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
 <ul>
@@ -1675,7 +1707,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="June 23, 2026 21:56:57 UTC">June 23, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 19:32:45 UTC">December 5, 2026</span>
   </span>
 
     

@@ -905,6 +905,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ixp-host-not-forwarding-after-a-reboot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IXP Host Not Forwarding After a Reboot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#peerlab-nat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PeerLab NAT
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#wireguard-tunnel-down" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1526,6 +1548,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ixp-host-not-forwarding-after-a-reboot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IXP Host Not Forwarding After a Reboot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#peerlab-nat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PeerLab NAT
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#wireguard-tunnel-down" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1614,6 +1658,38 @@
 <p>This guide covers BIRD (BGP routing) and WireGuard (VPN) configuration management.</p>
 <h2 id="bird-configuration">BIRD Configuration<a class="headerlink" href="#bird-configuration" title="Permanent link">&para;</a></h2>
 <p>BIRD is used for BGP routing on core, IXP, and VLT servers to announce AS215011 routes.</p>
+<p>How it runs depends on the group:</p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>BIRD runs as</th>
+<th>Restart</th>
+<th>Logs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IXP (all hosts, <code>bird_image:</code> in the inventory)</td>
+<td>the Terraform-managed <code>bird</code> Docker container (<code>ghcr.io/nxthdr/bird</code>)</td>
+<td><code>docker restart bird</code></td>
+<td><code>docker logs bird</code></td>
+</tr>
+<tr>
+<td>VLT</td>
+<td>native binary under the systemd <code>bird.service</code></td>
+<td><code>sudo systemctl restart bird</code></td>
+<td><code>sudo journalctl -u bird</code></td>
+</tr>
+<tr>
+<td>Core</td>
+<td>native binary under systemd, managed by hand</td>
+<td><code>sudo systemctl restart bird</code></td>
+<td><code>sudo journalctl -u bird</code></td>
+</tr>
+</tbody>
+</table>
+<p>On IXP hosts there is no native <code>bird</code> binary and no <code>bird.service</code>. <code>/usr/local/sbin/birdc</code> is a wrapper around <code>docker exec bird birdc</code>, so <code>sudo birdc ...</code> works the same everywhere. Check that BIRD is running with <code>pgrep -x bird</code>. The cutover and rollback procedure is in <code>playbooks/install-bird-docker.yml</code>.</p>
 <h3 id="configuration-files">Configuration Files<a class="headerlink" href="#configuration-files" title="Permanent link">&para;</a></h3>
 <p>BIRD configurations are Jinja2 templates under <code>templates/config/{group}/.../bird/</code>:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>templates/config/
@@ -1622,7 +1698,7 @@
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│   ├── bird.conf.j2
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   └── peerlab.conf.j2                    # optional, present on some IXP hosts
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>├── vlt/bird/bird.conf.j2                  # shared across all VLT hosts
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>└── shared/bird/bird.service              # systemd unit (all hosts)
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>└── shared/bird/bird.service              # systemd unit (installed by sync-bird on VLT hosts only)
 </span></code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Templated and rendered</p>
@@ -1637,18 +1713,22 @@
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>vim<span class="w"> </span>templates/config/ixp/ixpams01/bird/bird.conf.j2
 </span></code></pre></div>
 <ol>
-<li><strong>Render and sync to the servers</strong>:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>make<span class="w"> </span>sync-bird
+<li><strong>Render, then sync to the servers</strong>:
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>make<span class="w"> </span>render-config
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>make<span class="w"> </span>sync-bird
 </span></code></pre></div></li>
 </ol>
-<p>This renders the templates and runs <code>playbooks/sync-bird.yml</code> against the <strong><code>ixp</code> and <code>vlt</code></strong> groups (prompts for your BECOME / sudo password).</p>
+<p><code>make sync-bird</code> does not render: it copies whatever is in <code>.rendered/</code>, so run <code>make render-config</code> first. It runs <code>playbooks/sync-bird.yml</code> against every host in the <strong><code>ixp</code> and <code>vlt</code></strong> groups (prompts for your BECOME / sudo password). To deploy to one host or group only, run the playbook with a limit:
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>ansible-playbook<span class="w"> </span>-i<span class="w"> </span>inventory/<span class="w"> </span>-e<span class="w"> </span><span class="s2">"base_dir=</span><span class="k">$(</span><span class="nb">pwd</span><span class="k">)</span><span class="s2">"</span><span class="w"> </span>-e<span class="w"> </span>@secrets/secrets.yml<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>--vault-password-file<span class="w"> </span>.password<span class="w"> </span>playbooks/sync-bird.yml<span class="w"> </span>--limit<span class="w"> </span>&lt;host&gt;
+</span></code></pre></div></p>
 <p>!!! warning "Core BIRD is manual"
        <code>sync-bird</code> does <strong>not</strong> target <code>coreams01</code>. <code>make sync-config</code> rsyncs the rendered core config to <code>/home/nxthdr/bird/</code>, but applying it to <code>/etc/bird/bird.conf</code> and reloading is a manual step on the core host (<code>sudo cp</code> + <code>sudo birdc configure</code>).</p>
 <ol>
 <li><strong>Verify the change</strong>:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>ssh<span class="w"> </span>nxthdr@ams01.ixp.infra.nxthdr.dev
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>status
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols<span class="w"> </span>all
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ssh<span class="w"> </span>nxthdr@ams01.ixp.infra.nxthdr.dev
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>status
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols<span class="w"> </span>all
 </span></code></pre></div></li>
 </ol>
 <h3 id="bird-playbook-details">BIRD Playbook Details<a class="headerlink" href="#bird-playbook-details" title="Permanent link">&para;</a></h3>
@@ -1657,38 +1737,38 @@
 <li>Creates the <code>/etc/bird</code> directory</li>
 <li>Copies the rendered <code>.rendered/{hostname}/bird/bird.conf</code> → <code>/etc/bird/bird.conf</code></li>
 <li>Copies the rendered <code>peerlab.conf</code> if it exists</li>
-<li>Copies <code>templates/config/shared/bird/bird.service</code> → systemd</li>
-<li>Reloads the systemd daemon</li>
-<li>Enables and reloads the BIRD service</li>
+<li>On hosts <strong>without</strong> <code>bird_image</code> (VLT): copies <code>templates/config/shared/bird/bird.service</code> → systemd, reloads the systemd daemon, then enables and reloads the BIRD service</li>
+<li>On hosts <strong>with</strong> <code>bird_image</code> (IXP): runs <code>birdc configure</code> through the wrapper (<code>/etc/bird</code> is bind-mounted into the container), and fails if BIRD does not report a reconfiguration</li>
 </ol>
 <p><strong>Target hosts</strong>: <code>ixp</code>, <code>vlt</code> (not <code>core</code> — see the warning above)</p>
 <h3 id="common-bird-operations">Common BIRD Operations<a class="headerlink" href="#common-bird-operations" title="Permanent link">&para;</a></h3>
 <p><strong>Check BIRD status</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>status
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>status
 </span></code></pre></div></p>
 <p><strong>View BGP sessions</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols
 </span></code></pre></div></p>
 <p><strong>View routing table</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route
 </span></code></pre></div></p>
 <p><strong>Reload BIRD configuration</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>configure
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>configure
 </span></code></pre></div></p>
-<p><strong>Restart BIRD service</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>bird
+<p><strong>Restart BIRD</strong>:
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>docker<span class="w"> </span>restart<span class="w"> </span>bird<span class="w">            </span><span class="c1"># IXP hosts (BIRD in Docker)</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>bird<span class="w">    </span><span class="c1"># VLT and core</span>
 </span></code></pre></div></p>
 <h2 id="wireguard-configuration">WireGuard Configuration<a class="headerlink" href="#wireguard-configuration" title="Permanent link">&para;</a></h2>
-<p>WireGuard VPN tunnels connect IXP servers to the core server.</p>
+<p>WireGuard VPN tunnels connect two IXP servers to the core server: ixpfra01 (<code>wg0</code>) ↔ coreams01 <code>wg0</code>, and ixpams01 (<code>wg0</code>) ↔ coreams01 <code>wg1</code>. ixpams02, ixpcdg01 and ixpcdg02 have no tunnel.</p>
 <h3 id="configuration-files_1">Configuration Files<a class="headerlink" href="#configuration-files_1" title="Permanent link">&para;</a></h3>
 <p>WireGuard configurations are Jinja2 templates under <code>templates/config/{group}/{hostname}/wireguard/</code>:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>templates/config/
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>├── core/coreams01/wireguard/
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>│   ├── wg0.conf.j2
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>│   └── wg1.conf.j2
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>└── ixp/{hostname}/wireguard/
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    └── wg0.conf.j2          # some IXP hosts also have wg1.conf.j2
+<div class="language-text highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>templates/config/
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>├── core/coreams01/wireguard/
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>│   ├── wg0.conf.j2
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>│   └── wg1.conf.j2
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>└── ixp/{ixpams01,ixpfra01}/wireguard/
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>    └── wg0.conf.j2          # only these two IXP hosts have a tunnel
 </span></code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Templated and rendered</p>
@@ -1698,73 +1778,81 @@
 <ol>
 <li>
 <p><strong>Edit the template</strong>:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>vim<span class="w"> </span>templates/config/core/coreams01/wireguard/wg0.conf.j2
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>vim<span class="w"> </span>templates/config/core/coreams01/wireguard/wg0.conf.j2
 </span></code></pre></div></p>
 </li>
 <li>
-<p><strong>Render and sync to the servers</strong>:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>make<span class="w"> </span>sync-wireguard
+<p><strong>Render, then sync to the servers</strong>:
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>make<span class="w"> </span>render-config
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>make<span class="w"> </span>sync-wireguard
 </span></code></pre></div></p>
 </li>
 </ol>
-<p>This renders the templates and deploys the rendered configs to the <strong><code>core</code> and <code>ixp</code></strong> groups (prompts for your BECOME password).</p>
+<p><code>make sync-wireguard</code> does not render; it deploys what is in <code>.rendered/</code> to the <strong><code>core</code> and <code>ixp</code></strong> groups (prompts for your BECOME password). Both ends of a tunnel share a PresharedKey, so deploy both ends together.</p>
 <ol>
 <li><strong>Verify the tunnel</strong>:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>sudo<span class="w"> </span>wg<span class="w"> </span>show
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>sudo<span class="w"> </span>wg<span class="w"> </span>show
 </span></code></pre></div></li>
 </ol>
 <h3 id="wireguard-playbook-details">WireGuard Playbook Details<a class="headerlink" href="#wireguard-playbook-details" title="Permanent link">&para;</a></h3>
 <p>The <code>sync-wireguard</code> playbook (<code>playbooks/sync-wireguard.yml</code>):</p>
 <ol>
 <li>Copies the rendered <code>.rendered/{hostname}/wireguard/*.conf</code> → <code>/etc/wireguard/</code> (mode <code>0600</code>)</li>
-<li>Restarts <code>wg-quick@wg0.service</code></li>
-<li>Restarts <code>wg-quick@wg1.service</code></li>
+<li>Enables and restarts <code>wg-quick@&lt;iface&gt;.service</code> only for the interfaces that host has a rendered config for (coreams01: <code>wg0</code>, <code>wg1</code>; ixpams01 and ixpfra01: <code>wg0</code>; other IXP hosts: none)</li>
 </ol>
 <p><strong>Target hosts</strong>: <code>core</code>, <code>ixp</code></p>
 <h3 id="common-wireguard-operations">Common WireGuard Operations<a class="headerlink" href="#common-wireguard-operations" title="Permanent link">&para;</a></h3>
 <p><strong>Check tunnel status</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>sudo<span class="w"> </span>wg<span class="w"> </span>show
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>sudo<span class="w"> </span>wg<span class="w"> </span>show
 </span></code></pre></div></p>
 <p><strong>Restart WireGuard interface</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>wg-quick@wg0
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>wg-quick@wg0
 </span></code></pre></div></p>
 <p><strong>View WireGuard logs</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>sudo<span class="w"> </span>journalctl<span class="w"> </span>-u<span class="w"> </span>wg-quick@wg0<span class="w"> </span>-f
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>sudo<span class="w"> </span>journalctl<span class="w"> </span>-u<span class="w"> </span>wg-quick@wg0<span class="w"> </span>-f
 </span></code></pre></div></p>
 <p><strong>Test connectivity through tunnel</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>ping6<span class="w"> </span>&lt;remote_tunnel_ip&gt;
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>ping6<span class="w"> </span>&lt;remote_tunnel_ip&gt;
 </span></code></pre></div></p>
 <h3 id="generate-wireguard-keys">Generate WireGuard Keys<a class="headerlink" href="#generate-wireguard-keys" title="Permanent link">&para;</a></h3>
 <p>To create new WireGuard keys:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="c1"># Generate private key</span>
-</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>wg<span class="w"> </span>genkey
-</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>
-</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="c1"># Generate public key from private key</span>
-</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">"&lt;private_key&gt;"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>wg<span class="w"> </span>pubkey
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="c1"># Generate private key</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>wg<span class="w"> </span>genkey
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
+</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="c1"># Generate public key from private key</span>
+</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">"&lt;private_key&gt;"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>wg<span class="w"> </span>pubkey
 </span></code></pre></div>
-<p>Store the private key in <code>secrets/secrets.yml</code>:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>make<span class="w"> </span>edit-secrets
+<p>Each tunnel also has a preshared key (post-quantum hardening of the Curve25519 handshake):</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>wg<span class="w"> </span>genpsk
 </span></code></pre></div>
-<p>Add:
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="nt">wireguard_private_key_wg0</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;private_key&gt;"</span>
-</span></code></pre></div></p>
-<p>Use in config:
-<div class="language-ini highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="na">PrivateKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">{{ secrets.wireguard_private_key_wg0 }}</span>
+<p>Store the keys in <code>secrets/secrets.yml</code> (<code>make edit-secrets</code>). Private keys live under <code>wireguard.&lt;hostname&gt;.&lt;iface&gt;</code> and preshared keys under <code>wireguard.psk.&lt;core&gt;_&lt;ixp&gt;</code>:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="nt">wireguard</span><span class="p">:</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="nt">ixpfra01</span><span class="p">:</span>
+</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">    </span><span class="nt">wg0</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;private_key&gt;"</span>
+</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">  </span><span class="nt">psk</span><span class="p">:</span>
+</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">    </span><span class="nt">coreams01_ixpfra01</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;preshared_key&gt;"</span>
+</span></code></pre></div>
+<p>Vault keys are merged at the top level of the template context (no <code>secrets.</code> prefix), so the templates use:
+<div class="language-ini highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="k">[Interface]</span>
+</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="na">PrivateKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">{{ wireguard.ixpfra01.wg0 }}</span>
+</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>
+</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="k">[Peer]</span>
+</span><span id="__span-21-5"><a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="na">PresharedKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">{{ wireguard.psk.coreams01_ixpfra01 }}</span>
 </span></code></pre></div></p>
 <h2 id="network-topology">Network Topology<a class="headerlink" href="#network-topology" title="Permanent link">&para;</a></h2>
 <h3 id="core-to-ixp-tunnels">Core to IXP Tunnels<a class="headerlink" href="#core-to-ixp-tunnels" title="Permanent link">&para;</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>┌─────────────┐                    ┌─────────────┐
-</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>│  coreams01  │◄──── WireGuard ────►│  ixpams01   │
-</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>│  (Core)     │      Tunnel         │  (IXP)      │
-</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>└─────────────┘                    └─────────────┘
-</span><span id="__span-21-5"><a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>      │                                    │
-</span><span id="__span-21-6"><a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a>      │ Announces                          │ Peers with
-</span><span id="__span-21-7"><a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a>      │ 2a06:de00:50::/44                 │ other ASes
-</span><span id="__span-21-8"><a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a>      │                                    │
-</span><span id="__span-21-9"><a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a>      └────────────────────────────────────┘
-</span><span id="__span-21-10"><a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a>           Traffic flows through AS215011
+<div class="language-text highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>┌─────────────┐                    ┌─────────────────────┐
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>│  coreams01  │◄──── WireGuard ────►│ ixpams01, ixpfra01  │
+</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>│  (Core)     │      Tunnels        │ (IXP)               │
+</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a>└─────────────┘                    └─────────────────────┘
+</span><span id="__span-22-5"><a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>      │                                    │
+</span><span id="__span-22-6"><a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>      │ Announces                          │ Peers with
+</span><span id="__span-22-7"><a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a>      │ 2a06:de00:50::/44                 │ other ASes
+</span><span id="__span-22-8"><a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a>      │                                    │
+</span><span id="__span-22-9"><a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a>      └────────────────────────────────────┘
+</span><span id="__span-22-10"><a id="__codelineno-22-10" name="__codelineno-22-10" href="#__codelineno-22-10"></a>           Traffic flows through AS215011
 </span></code></pre></div>
 <h3 id="prefix-announcements">Prefix Announcements<a class="headerlink" href="#prefix-announcements" title="Permanent link">&para;</a></h3>
 <ul>
@@ -1782,8 +1870,8 @@
 <h2 id="firewall-configuration">Firewall Configuration<a class="headerlink" href="#firewall-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="docker-firewall-rules">Docker Firewall Rules<a class="headerlink" href="#docker-firewall-rules" title="Permanent link">&para;</a></h3>
 <p>By default, Docker networks are isolated. To allow external access:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-I<span class="w"> </span>DOCKER-USER<span class="w"> </span>-d<span class="w"> </span>2a06:de00:50:cafe:100::/80<span class="w"> </span>-j<span class="w"> </span>ACCEPT
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-I<span class="w"> </span>DOCKER-USER<span class="w"> </span>-d<span class="w"> </span>2a06:de00:50:cafe:100::/80<span class="w"> </span>-j<span class="w"> </span>ACCEPT
 </span></code></pre></div>
 <p>This allows traffic to the DMZ network.</p>
 <div class="admonition warning">
@@ -1791,33 +1879,48 @@
 <p>This firewall rule is not managed by the infrastructure code and must be applied manually.</p>
 </div>
 <h3 id="view-current-rules">View Current Rules<a class="headerlink" href="#view-current-rules" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-L<span class="w"> </span>DOCKER-USER<span class="w"> </span>-n<span class="w"> </span>-v
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-L<span class="w"> </span>DOCKER-USER<span class="w"> </span>-n<span class="w"> </span>-v
 </span></code></pre></div>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="bird-not-starting">BIRD Not Starting<a class="headerlink" href="#bird-not-starting" title="Permanent link">&para;</a></h3>
 <p><strong>Check logs</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>sudo<span class="w"> </span>journalctl<span class="w"> </span>-u<span class="w"> </span>bird<span class="w"> </span>-n<span class="w"> </span><span class="m">50</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>docker<span class="w"> </span>logs<span class="w"> </span>--tail<span class="w"> </span><span class="m">50</span><span class="w"> </span>bird<span class="w">        </span><span class="c1"># IXP hosts</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>sudo<span class="w"> </span>journalctl<span class="w"> </span>-u<span class="w"> </span>bird<span class="w"> </span>-n<span class="w"> </span><span class="m">50</span><span class="w">     </span><span class="c1"># VLT and core</span>
 </span></code></pre></div></p>
 <p><strong>Common issues</strong>:
-- Syntax error in config: <code>sudo bird -p -c /etc/bird/bird.conf</code>
-- Port already in use: <code>sudo netstat -tulpn | grep 179</code>
-- Missing dependencies: <code>sudo apt install bird2</code></p>
+- Syntax error in config: <code>sudo birdc configure check</code> on a running BIRD. On an IXP host with BIRD down, parse it with the image: <code>docker run --rm -v /etc/bird:/etc/bird:ro &lt;bird_image&gt; bird -p -c /etc/bird/bird.conf</code>. On VLT/core: <code>sudo bird -p -c /etc/bird/bird.conf</code>
+- Port already in use: <code>sudo ss -tlnp | grep 179</code>
+- Do <strong>not</strong> <code>apt install bird2</code>: the Debian package lacks the BMP protocol, and purging it later deletes <code>/etc/bird/bird.conf</code>. BIRD is built from source (<code>install-bird.yml</code>) or shipped in the <code>ghcr.io/nxthdr/bird</code> image</p>
+<h3 id="ixp-host-not-forwarding-after-a-reboot">IXP Host Not Forwarding After a Reboot<a class="headerlink" href="#ixp-host-not-forwarding-after-a-reboot" title="Permanent link">&para;</a></h3>
+<p>Debian 13 ignores <code>/etc/sysctl.conf</code>. If IP forwarding is off when Docker starts, Docker turns it on itself and sets the iptables/ip6tables <code>FORWARD</code> policy to <code>DROP</code>, which black-holes transit traffic (about 13 hours of AMS outage on 2026-12-05). Forwarding is set in <code>/etc/sysctl.d/90-nxthdr-forwarding.conf</code> by the <code>forwarding</code>-tagged play:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>ansible-playbook<span class="w"> </span>-i<span class="w"> </span>inventory/<span class="w"> </span>playbooks/install-bird.yml<span class="w"> </span>--tags<span class="w"> </span>forwarding<span class="w"> </span>--limit<span class="w"> </span>&lt;host&gt;
+</span></code></pre></div>
+<p>After rebooting an IXP host, check the policy:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>sudo<span class="w"> </span>iptables<span class="w"> </span>-S<span class="w"> </span>FORWARD<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-S<span class="w"> </span>FORWARD<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1
+</span></code></pre></div>
+<p><code>-P FORWARD DROP</code> on an IXP host is this bug. VLT hosts have a <code>DROP</code> policy from ufw on purpose.</p>
+<h3 id="peerlab-nat">PeerLab NAT<a class="headerlink" href="#peerlab-nat" title="Permanent link">&para;</a></h3>
+<p>PeerLab traffic leaving an IXP host on <code>tailscale0</code> is masqueraded by <code>peerlab-nat.service</code>, a oneshot unit installed by <code>playbooks/install-peerlab-nat.yml</code> (not part of <code>make ixp-setup</code>). Check it with:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>systemctl<span class="w"> </span>status<span class="w"> </span>peerlab-nat
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>sudo<span class="w"> </span>ip6tables<span class="w"> </span>-t<span class="w"> </span>nat<span class="w"> </span>-S<span class="w"> </span>POSTROUTING<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>PeerLab
+</span></code></pre></div>
 <h3 id="wireguard-tunnel-down">WireGuard Tunnel Down<a class="headerlink" href="#wireguard-tunnel-down" title="Permanent link">&para;</a></h3>
 <p><strong>Check interface status</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>sudo<span class="w"> </span>wg<span class="w"> </span>show
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>sudo<span class="w"> </span>ip<span class="w"> </span>link<span class="w"> </span>show<span class="w"> </span>wg0
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>sudo<span class="w"> </span>wg<span class="w"> </span>show
+</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>sudo<span class="w"> </span>ip<span class="w"> </span>link<span class="w"> </span>show<span class="w"> </span>wg0
 </span></code></pre></div></p>
 <p><strong>Common issues</strong>:
-- Firewall blocking UDP port: <code>sudo ufw allow 51820/udp</code>
+- Firewall blocking the UDP <code>ListenPort</code> of the interface (51821 or 51822, see the template)
 - Incorrect endpoint: Check <code>Endpoint</code> in config
 - Key mismatch: Verify public/private key pairs</p>
 <p><strong>Restart tunnel</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>wg-quick@wg0
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>wg-quick@wg0
 </span></code></pre></div></p>
 <h3 id="bgp-session-not-establishing">BGP Session Not Establishing<a class="headerlink" href="#bgp-session-not-establishing" title="Permanent link">&para;</a></h3>
 <p><strong>Check BIRD logs</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols<span class="w"> </span>all<span class="w"> </span>peer_name
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols<span class="w"> </span>all<span class="w"> </span>peer_name
 </span></code></pre></div></p>
 <p><strong>Common issues</strong>:
 - Incorrect neighbor IP
@@ -1825,29 +1928,30 @@
 - Firewall blocking TCP port 179
 - Peer not configured on remote side</p>
 <p><strong>Test connectivity</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>ping6<span class="w"> </span>&lt;peer_ipv6&gt;
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>telnet<span class="w"> </span>&lt;peer_ipv6&gt;<span class="w"> </span><span class="m">179</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>ping6<span class="w"> </span>&lt;peer_ipv6&gt;
+</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a>telnet<span class="w"> </span>&lt;peer_ipv6&gt;<span class="w"> </span><span class="m">179</span>
 </span></code></pre></div></p>
 <h3 id="routes-not-propagating">Routes Not Propagating<a class="headerlink" href="#routes-not-propagating" title="Permanent link">&para;</a></h3>
 <p><strong>Check export filters</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route<span class="w"> </span><span class="nb">export</span><span class="w"> </span>peer_name
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route<span class="w"> </span><span class="nb">export</span><span class="w"> </span>peer_name
 </span></code></pre></div></p>
-<p><strong>Verify static routes</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route<span class="w"> </span>protocol<span class="w"> </span>static_routes
+<p><strong>Verify static routes</strong> (protocol names differ per group: <code>tailscale_ipv4</code> on IXP hosts, <code>AnnResAnycast</code>/<code>AnnResUnicast</code>/<code>VultrUplinkPeer</code> on VLT, <code>AnnNXTHDR</code> on core):
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>route<span class="w"> </span>protocol<span class="w"> </span>AnnNXTHDR
 </span></code></pre></div></p>
 <p><strong>Check kernel routing table</strong>:
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>ip<span class="w"> </span>-6<span class="w"> </span>route<span class="w"> </span>show
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>ip<span class="w"> </span>-6<span class="w"> </span>route<span class="w"> </span>show
 </span></code></pre></div></p>
 <h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Permanent link">&para;</a></h2>
 <ol>
 <li>
 <p><strong>Test BIRD config syntax</strong> before deploying:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>sudo<span class="w"> </span>bird<span class="w"> </span>-p<span class="w"> </span>-c<span class="w"> </span>/etc/bird/bird.conf
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>configure<span class="w"> </span>check<span class="w">                   </span><span class="c1"># any host with BIRD running</span>
+</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>sudo<span class="w"> </span>bird<span class="w"> </span>-p<span class="w"> </span>-c<span class="w"> </span>/etc/bird/bird.conf<span class="w">          </span><span class="c1"># VLT and core only (IXP hosts have no native binary)</span>
 </span></code></pre></div></p>
 </li>
 <li>
 <p><strong>Monitor BGP sessions</strong> after changes:
-   <div class="language-bash highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols
+   <div class="language-bash highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>sudo<span class="w"> </span>birdc<span class="w"> </span>show<span class="w"> </span>protocols
 </span></code></pre></div></p>
 </li>
 <li>
@@ -1891,7 +1995,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="June 23, 2026 21:56:57 UTC">June 23, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 19:32:45 UTC">December 5, 2026</span>
   </span>
 
     

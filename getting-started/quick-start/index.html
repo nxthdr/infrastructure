@@ -1557,15 +1557,20 @@
 <h1 id="quick-start-guide">Quick Start Guide<a class="headerlink" href="#quick-start-guide" title="Permanent link">&para;</a></h1>
 <p>This guide walks you through making your first infrastructure change.</p>
 <h2 id="understanding-the-workflow">Understanding the Workflow<a class="headerlink" href="#understanding-the-workflow" title="Permanent link">&para;</a></h2>
-<p>The main deployment command is:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>make<span class="w"> </span>apply
-</span></code></pre></div>
-<p>This executes three steps:</p>
+<p>A deployment has three steps:</p>
 <ol>
-<li><strong>Render</strong> - Generate configs from Jinja2 templates</li>
-<li><strong>Sync</strong> - Copy configs to servers via Ansible</li>
-<li><strong>Apply</strong> - Deploy containers via Terraform</li>
+<li><strong>Render</strong> - Generate configs from Jinja2 templates (<code>make render</code>)</li>
+<li><strong>Sync</strong> - Copy configs to servers via Ansible (<code>make sync-config</code>, which renders first)</li>
+<li><strong>Apply</strong> - Deploy containers via Terraform, scoped to what you changed:</li>
 </ol>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>make<span class="w"> </span>sync-config
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>terraform<span class="w"> </span>-chdir<span class="o">=</span>terraform<span class="w"> </span>plan
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>terraform<span class="w"> </span>-chdir<span class="o">=</span>terraform<span class="w"> </span>apply<span class="w"> </span>-target<span class="o">=</span>docker_container.&lt;name&gt;
+</span></code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Avoid <code>make apply</code></p>
+<p><code>make apply</code> runs all three steps but ends in an untargeted <code>terraform apply -auto-approve</code>. That also applies every queued Renovate image bump across the fleet at once, which has caused outages. Always apply with <code>-target</code>.</p>
+</div>
 <h2 id="example-update-a-container-configuration">Example: Update a Container Configuration<a class="headerlink" href="#example-update-a-container-configuration" title="Permanent link">&para;</a></h2>
 <p>Let's update the Grafana configuration as an example.</p>
 <h3 id="step-1-locate-the-template">Step 1: Locate the Template<a class="headerlink" href="#step-1-locate-the-template" title="Permanent link">&para;</a></h3>
@@ -1575,13 +1580,13 @@
 </span></code></pre></div>
 <h3 id="step-2-edit-the-template">Step 2: Edit the Template<a class="headerlink" href="#step-2-edit-the-template" title="Permanent link">&para;</a></h3>
 <p>Edit a configuration file:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Example: Edit Grafana config</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>vim<span class="w"> </span>templates/config/core/coreams01/grafana/config/grafana.ini.j2
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Example: Edit the Grafana datasources</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>vim<span class="w"> </span>templates/config/core/coreams01/grafana/config/datasources.yml.j2
 </span></code></pre></div>
-<p>Make your changes. Jinja2 variables are available:</p>
+<p>Make your changes. Files ending in <code>.j2</code> are Jinja2 templates (other files, such as <code>grafana.ini</code>, are copied as-is). Jinja2 variables are available:</p>
 <ul>
 <li><code>{{ inventory_hostname }}</code> - Current host (e.g., <code>coreams01</code>)</li>
-<li><code>{{ secrets.grafana_admin_password }}</code> - From secrets.yml</li>
+<li>Every top-level key of <code>secrets.yml</code>, with no <code>secrets.</code> prefix (e.g. <code>{{ loki.password }}</code> in this file)</li>
 <li>Any variables from <code>inventory/inventory.yml</code></li>
 </ul>
 <h3 id="step-3-render-and-preview">Step 3: Render and Preview<a class="headerlink" href="#step-3-render-and-preview" title="Permanent link">&para;</a></h3>
@@ -1589,26 +1594,19 @@
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>make<span class="w"> </span>render
 </span></code></pre></div>
 <p>Check the rendered file:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>cat<span class="w"> </span>.rendered/coreams01/grafana/config/grafana.ini
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>cat<span class="w"> </span>.rendered/coreams01/grafana/config/datasources.yml
 </span></code></pre></div>
 <div class="admonition tip">
 <p class="admonition-title">Rendered Directory</p>
 <p>The <code>.rendered/</code> directory contains plaintext secrets and is gitignored. Never commit it!</p>
 </div>
 <h3 id="step-4-deploy">Step 4: Deploy<a class="headerlink" href="#step-4-deploy" title="Permanent link">&para;</a></h3>
-<p>Deploy the changes:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>apply
+<p>A config-only change needs no Terraform. Render and sync, then restart the container:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>sync-config
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev<span class="w"> </span>docker<span class="w"> </span>restart<span class="w"> </span>grafana
 </span></code></pre></div>
-<p>This will:</p>
-<ol>
-<li>✅ Render templates</li>
-<li>✅ Sync to remote server</li>
-<li>✅ Apply Terraform changes</li>
-</ol>
 <h3 id="step-5-verify">Step 5: Verify<a class="headerlink" href="#step-5-verify" title="Permanent link">&para;</a></h3>
-<p>If Terraform didn't detect changes (config-only update), restart the container:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>docker<span class="w"> </span>restart<span class="w"> </span>grafana
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev<span class="w"> </span>docker<span class="w"> </span>logs<span class="w"> </span>--tail<span class="w"> </span><span class="m">50</span><span class="w"> </span>grafana
 </span></code></pre></div>
 <h2 id="example-update-a-container-image">Example: Update a Container Image<a class="headerlink" href="#example-update-a-container-image" title="Permanent link">&para;</a></h2>
 <p>Let's update a Docker image version.</p>
@@ -1622,7 +1620,9 @@
 </span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="p">}</span>
 </span></code></pre></div>
 <h3 id="step-2-apply-changes">Step 2: Apply Changes<a class="headerlink" href="#step-2-apply-changes" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>make<span class="w"> </span>apply
+<p>Review the plan, then apply only this image and its container:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>terraform<span class="w"> </span>-chdir<span class="o">=</span>terraform<span class="w"> </span>plan
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>terraform<span class="w"> </span>-chdir<span class="o">=</span>terraform<span class="w"> </span>apply<span class="w"> </span>-target<span class="o">=</span>docker_image.grafana<span class="w"> </span>-target<span class="o">=</span>docker_container.grafana
 </span></code></pre></div>
 <p>Terraform will detect the image change and recreate the container.</p>
 <h3 id="step-3-verify">Step 3: Verify<a class="headerlink" href="#step-3-verify" title="Permanent link">&para;</a></h3>
@@ -1637,9 +1637,10 @@
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>vim<span class="w"> </span>templates/config/ixp/ixpams01/bird/bird.conf.j2
 </span></code></pre></div>
 <h3 id="step-2-render-and-sync">Step 2: Render and Sync<a class="headerlink" href="#step-2-render-and-sync" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>make<span class="w"> </span>sync-bird
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>make<span class="w"> </span>render-config
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>make<span class="w"> </span>sync-bird
 </span></code></pre></div>
-<p>This renders the templates and deploys the rendered config to the <code>ixp</code> and <code>vlt</code> groups. You'll be prompted for the BECOME password (sudo). <code>sync-bird</code> does <strong>not</strong> target the core server — core BIRD is applied manually.</p>
+<p><code>sync-bird</code> does not render: it copies whatever is in <code>.rendered/</code>, so run <code>make render-config</code> first. It deploys to every host in the <code>ixp</code> and <code>vlt</code> groups; to touch one host only, run the playbook with <code>--limit &lt;host&gt;</code> (see <a href="../../guides/network-configuration/">Network Configuration</a>). You'll be prompted for the BECOME password (sudo). <code>sync-bird</code> does <strong>not</strong> target the core server; core BIRD is applied manually.</p>
 <h3 id="step-3-verify_1">Step 3: Verify<a class="headerlink" href="#step-3-verify_1" title="Permanent link">&para;</a></h3>
 <p>BIRD reloads automatically. Check status:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>ssh<span class="w"> </span>nxthdr@ams01.ixp.infra.nxthdr.dev
@@ -1665,7 +1666,7 @@
 </span></code></pre></div>
 <p><strong>Solution</strong>: Verify SSH access to the server.</p>
 <h3 id="container-not-updated">Container Not Updated<a class="headerlink" href="#container-not-updated" title="Permanent link">&para;</a></h3>
-<p>After <code>make apply</code>, container still uses old config.</p>
+<p>After a sync or apply, the container still uses the old config.</p>
 <p><strong>Solution</strong>: Manually restart the container:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>ssh<span class="w"> </span>nxthdr@ams01.core.infra.nxthdr.dev
 </span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>docker<span class="w"> </span>restart<span class="w"> </span>&lt;container_name&gt;
@@ -1699,7 +1700,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="June 23, 2026 21:56:57 UTC">June 23, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 19:32:45 UTC">December 5, 2026</span>
   </span>
 
     
