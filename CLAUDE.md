@@ -37,6 +37,10 @@ The infrastructure supports three main data pipelines:
 - **Purpose**: Active network measurements (traceroute, ping, etc.)
 - **Cadence**: `saimiris.replies` is **bursty, not continuous** — a batch arrives every ~30 min when `saimprowler.timer` fires on `coreams01` (see `templates/config/shared/saimprowler/saimprowler.timer`). Between bursts, the table receives no inserts; this is expected. Health checks must use at least a 1-hour window to detect real outages, not 5 minutes.
 
+## Pull Requests and Branch Protection
+
+Every nxthdr repo protects its default branch with a repo-level ruleset: changes go through a pull request, deletion and force-push are blocked, and **0 approvals** are required (only the two org admins can merge anyway). Repos with PR CI also require their CI jobs to pass (e.g. `rust / rust`, `image / check`, pinned to GitHub Actions). So once CI is green, `gh pr merge --squash` works without `--admin`. Organization admins and Renovate stay on the bypass list for emergencies; an `--admin` merge is a bypass and should stay exceptional. This repo has no PR CI, so nothing gates merges here but the PR itself.
+
 ## Server Inventory
 
 The infrastructure consists of four server groups defined in `inventory/inventory.yml`:
