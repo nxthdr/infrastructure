@@ -1869,9 +1869,10 @@
 </ul>
 <h2 id="firewall-configuration">Firewall Configuration<a class="headerlink" href="#firewall-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="docker-firewall-rules">Docker Firewall Rules<a class="headerlink" href="#docker-firewall-rules" title="Permanent link">&para;</a></h3>
-<p>Docker sets the IPv6 FORWARD policy to DROP and adds raw PREROUTING DROP rules for container addresses. <code>playbooks/install-core-firewall.yml</code> installs the <code>docker-dmz-ip6tables</code> service and timer on coreams01, which re-apply after every Docker restart (and every minute):</p>
+<p>Docker adds raw PREROUTING DROP rules for container addresses. <code>playbooks/install-core-firewall.yml</code> installs the <code>docker-dmz-ip6tables</code> service and timer on coreams01, which re-apply after every Docker restart (and every minute):</p>
 <ul>
 <li>a <code>DOCKER-USER</code> ACCEPT for the DMZ <code>2a06:de00:50:cafe:100::/80</code>, so routed traffic reaches the DMZ containers</li>
+<li><code>FORWARD</code> policy DROP for IPv4 and IPv6: anything coreams01 forwards must be accepted by a rule first. To forward something new (for example transit over <code>wg0</code>/<code>wg1</code>), add an ACCEPT in <code>DOCKER-USER</code> in that script</li>
 <li>raw PREROUTING ACCEPT rules for each published DMZ service port (proxy 80/443, Kafka 9093, BMP 4000, sFlow 6343, RTR 3323/8323)</li>
 </ul>
 <p>To expose a new DMZ port, add an <code>apply_rule</code> line to that playbook and run it. There is no iptables-persistent snapshot to update.</p>
@@ -1992,7 +1993,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 19:49:55 UTC">December 5, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 20:02:33 UTC">December 5, 2026</span>
   </span>
 
     
