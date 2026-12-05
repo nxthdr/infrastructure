@@ -1,5 +1,30 @@
 # ansible-playbook -i inventory/ --ask-become-pass playbooks/install-bird.yml
 ---
+# Forwarding first, for every host including those that run BIRD in Docker.
+#
+# The settings go to /etc/sysctl.d/: Debian 13 no longer reads /etc/sysctl.conf
+# (the upgrade renames it to sysctl.conf.dpkg-bak). Without them forwarding is
+# off at boot, Docker switches it on itself and then sets the iptables and
+# ip6tables FORWARD policy to DROP, so the host stops routing traffic into the
+# core prefix. That is what broke ixpams01 and ixpfra01 after their trixie
+# upgrade (2026-12-05). With forwarding already on when dockerd starts, Docker
+# leaves the policy alone.
+# Run alone with `--tags forwarding` (the second play compiles BIRD).
+- hosts: core, ixp, vlt
+  become: yes
+  tags: forwarding
+  tasks:
+  - name: Enable IPv4 and IPv6 forwarding at boot
+    ansible.posix.sysctl:
+      name: "{{ item }}"
+      value: '1'
+      sysctl_file: /etc/sysctl.d/90-nxthdr-forwarding.conf
+      sysctl_set: true
+      state: present
+    loop:
+    - net.ipv4.ip_forward
+    - net.ipv6.conf.all.forwarding
+
 - hosts: core, ixp, vlt
   become: yes
   # BIRD 3 was blocked on BMP Adj-RIB-In (issue #22); 3.3.3 is the first
@@ -67,17 +92,3 @@
     ansible.builtin.file:
       path: '/tmp/bird-v{{ bird_release }}'
       state: absent
-
-  - name: Enable `net.ipv4.ip_forward`
-    ansible.posix.sysctl:
-      name: net.ipv4.ip_forward
-      value: '1'
-      sysctl_set: true
-      state: present
-
-  - name: Enable `net.ipv6.conf.all.forwarding`
-    ansible.posix.sysctl:
-      name: net.ipv6.conf.all.forwarding
-      value: '1'
-      sysctl_set: true
-      state: present
