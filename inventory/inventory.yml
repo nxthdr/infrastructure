@@ -14,6 +14,7 @@ ixp:
     ixpams02:
       ansible_host: ams02.ixp.infra.nxthdr.dev
       tailscale_ip: 100.64.0.4
+      bird_image: ghcr.io/nxthdr/bird:3.3.3  # BIRD in Docker (playbooks/install-bird-docker.yml)
     ixpfra01:
       ansible_host: fra01.ixp.infra.nxthdr.dev
       tailscale_ip: 100.64.0.2

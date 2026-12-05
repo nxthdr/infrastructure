@@ -113,7 +113,7 @@ Invoke the same checks as `/health-check`:
    echo "SELECT count() FROM saimiris.replies WHERE time_received_ns > now() - INTERVAL 1 HOUR" | \
      curl -s "https://clickhouse.nxthdr.dev/?user=read&password=read" --data-binary @-
    ```
-3. BIRD service status on `ixp:vlt` (`systemctl is-active bird` — no sudo needed).
+3. BIRD is running on `ixp:vlt` (`pgrep -x bird`, no sudo needed; works whether BIRD runs under systemd or in the `bird` container).
 4. Content-level check for any web service that was deployed: `curl` the public URL and assert HTTP 200 (the Prometheus jobs for `docs`/`blog`/`nxthdr_dev`/`peers` scrape Caddy's admin port `:2019`, which only proves the process is up — not that the site serves valid content).
 
 **Wait ~30 seconds** after `make apply` returns before running pipeline freshness checks — containers may still be restarting and Kafka consumers need a moment to catch up.

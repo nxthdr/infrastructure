@@ -55,7 +55,9 @@ def generate_ixp(inventory):
         return GENERATED_HEADER
 
     lines = [GENERATED_HEADER]
-    for host_name in hosts:
+    for host_name, host_data in hosts.items():
+        # `bird_image:` moves the host's BIRD into Docker (see modules/ixp).
+        bird_image = (host_data or {}).get("bird_image")
         lines.append(f'module "ixp_{host_name}" {{')
         lines.append('  source = "./modules/ixp"')
         lines.append("  providers = {")
@@ -63,6 +65,8 @@ def generate_ixp(inventory):
         lines.append("  }")
         lines.append(f'  hostname          = "{host_name}"')
         lines.append("  headscale_authkey = var.headscale_authkey")
+        if bird_image:
+            lines.append(f'  bird_image        = "{bird_image}"')
         lines.append("}\n")
     return "\n".join(lines)
 

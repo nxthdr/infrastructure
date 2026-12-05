@@ -38,8 +38,8 @@ resource "docker_image" "alloy" {
 }
 
 resource "docker_container" "alloy" {
-  image   = docker_image.alloy.image_id
-  name    = "alloy"
+  image = docker_image.alloy.image_id
+  name  = "alloy"
   command = [
     "run", "--storage.path=/var/lib/alloy/data",
     "/etc/alloy/config.alloy"
@@ -92,8 +92,8 @@ resource "docker_image" "node_exporter" {
 }
 
 resource "docker_container" "node_exporter" {
-  image   = docker_image.node_exporter.image_id
-  name    = "node_exporter"
+  image = docker_image.node_exporter.image_id
+  name  = "node_exporter"
   command = [
     "--path.procfs=/host/proc",
     "--path.rootfs=/rootfs",
@@ -147,8 +147,8 @@ resource "docker_image" "bird_exporter" {
 }
 
 resource "docker_container" "bird_exporter" {
-  image   = docker_image.bird_exporter.image_id
-  name    = "bird_exporter"
+  image = docker_image.bird_exporter.image_id
+  name  = "bird_exporter"
   command = [
     "--bird.socket=/bird-run/bird.ctl",
     "--bird.v2",
@@ -265,5 +265,62 @@ resource "docker_container" "tailscale" {
   volumes {
     container_path = "/dev/net/tun"
     host_path      = "/dev/net/tun"
+  }
+}
+
+# BIRD
+# Opt-in per host with `bird_image:` in inventory.yml; hosts without it still
+# run the source-built binary under systemd (playbooks/install-bird.yml).
+# The image is built by nxthdr/docker-images (bird/Dockerfile), with bmp.
+#
+# Cutover is playbooks/install-bird-docker.yml (stops the systemd unit and puts
+# a `birdc` wrapper on the host) followed by a scoped apply of this container.
+resource "docker_image" "bird" {
+  count = var.bird_image == null ? 0 : 1
+  name  = var.bird_image
+}
+
+resource "docker_container" "bird" {
+  count = var.bird_image == null ? 0 : 1
+  image = docker_image.bird[0].image_id
+  name  = "bird"
+  # Foreground, same config path as the systemd unit it replaces.
+  command = ["bird", "-f", "-c", "/etc/bird/bird.conf"]
+  restart = "unless-stopped"
+  # Give BIRD time to send BGP notifications before Docker kills it.
+  stop_timeout = 30
+  log_driver   = "json-file"
+  log_opts = {
+    tag      = "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+    max-size = "10m"
+    max-file = "3"
+  }
+  # BGP sessions, kernel routes and interface scanning all happen in the host
+  # network namespace; NET_ADMIN is needed to write the kernel routing table.
+  network_mode = "host"
+  capabilities {
+    add = ["NET_ADMIN"]
+  }
+  # Same ceiling as the systemd unit's MemoryMax.
+  memory = 1500
+  # Config is rendered and synced by playbooks/sync-bird.yml and
+  # peerlab-bird-config; BIRD only reads it. Mount the directory, not files,
+  # so replaced files are picked up by `birdc configure`.
+  volumes {
+    container_path = "/etc/bird"
+    host_path      = "/etc/bird"
+    read_only      = true
+  }
+  # The image's control socket is /run/bird.ctl. Mapping the host's
+  # /usr/local/var/run there keeps the socket where the source-built BIRD put
+  # it, so bird_exporter's mount and the host tooling need no change.
+  volumes {
+    container_path = "/run"
+    host_path      = "/usr/local/var/run"
+  }
+  # The configs use `log syslog all`.
+  volumes {
+    container_path = "/dev/log"
+    host_path      = "/dev/log"
   }
 }

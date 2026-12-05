@@ -18,6 +18,10 @@
   vars:
     bird_release: "{{ bird_version | default('3.3.3') }}"
   tasks:
+  - name: Skip hosts that run BIRD in Docker (install-bird-docker.yml)
+    ansible.builtin.meta: end_host
+    when: bird_image is defined
+
   - name: Install packages for compilation
     ansible.builtin.apt:
       pkg:
