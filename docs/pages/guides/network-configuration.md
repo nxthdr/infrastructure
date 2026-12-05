@@ -247,9 +247,10 @@ PresharedKey = {{ wireguard.psk.coreams01_ixpfra01 }}
 
 ### Docker Firewall Rules
 
-Docker sets the IPv6 FORWARD policy to DROP and adds raw PREROUTING DROP rules for container addresses. `playbooks/install-core-firewall.yml` installs the `docker-dmz-ip6tables` service and timer on coreams01, which re-apply after every Docker restart (and every minute):
+Docker adds raw PREROUTING DROP rules for container addresses. `playbooks/install-core-firewall.yml` installs the `docker-dmz-ip6tables` service and timer on coreams01, which re-apply after every Docker restart (and every minute):
 
 - a `DOCKER-USER` ACCEPT for the DMZ `2a06:de00:50:cafe:100::/80`, so routed traffic reaches the DMZ containers
+- `FORWARD` policy DROP for IPv4 and IPv6: anything coreams01 forwards must be accepted by a rule first. To forward something new (for example transit over `wg0`/`wg1`), add an ACCEPT in `DOCKER-USER` in that script
 - raw PREROUTING ACCEPT rules for each published DMZ service port (proxy 80/443, Kafka 9093, BMP 4000, sFlow 6343, RTR 3323/8323)
 
 To expose a new DMZ port, add an `apply_rule` line to that playbook and run it. There is no iptables-persistent snapshot to update.

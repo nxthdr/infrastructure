@@ -13,8 +13,8 @@
 # container restarts (which cause Docker to re-insert DROP at position 1).
 #
 # The same script owns the ip6tables DOCKER-USER ACCEPT for the dmz /80, which
-# lets routed IPv6 traffic through the FORWARD chain (policy DROP, set by
-# Docker) to the dmz containers. It used to live only in an iptables-persistent
+# lets routed IPv6 traffic through the FORWARD chain to the dmz containers, and
+# sets the FORWARD policy to DROP in both families. It used to live only in an iptables-persistent
 # snapshot from 2024, which also restored dead rules for removed bridges at
 # every boot; that package is now removed, so nothing restores a stale ruleset.
 ---
@@ -67,10 +67,20 @@
         apply_rule 2a06:de00:50:cafe:100::e tcp 3323
         apply_rule 2a06:de00:50:cafe:100::e tcp 8323
 
-        # Routed IPv6 to the dmz /80 through FORWARD (policy DROP). Docker
-        # creates DOCKER-USER at start and never touches its contents.
+        # Routed IPv6 to the dmz /80 through FORWARD. Docker creates
+        # DOCKER-USER at start and never touches its contents.
         ip6tables -C DOCKER-USER -d 2a06:de00:50:cafe:100::/80 -j ACCEPT 2>/dev/null \
             || ip6tables -I DOCKER-USER 1 -d 2a06:de00:50:cafe:100::/80 -j ACCEPT
+
+        # Default-deny forwarding. Docker only sets FORWARD to DROP when it
+        # enables forwarding itself, and /etc/sysctl.d already has, so without
+        # this the policy is ACCEPT. Everything coreams01 forwards today is
+        # accepted earlier (the dmz rule above, Docker's own chains): with a
+        # LOG rule at the end of FORWARD, 0 packets reached the policy in either
+        # family. New forwarding (e.g. transit over wg0/wg1) needs an explicit
+        # ACCEPT in DOCKER-USER here, or it is dropped.
+        iptables -P FORWARD DROP
+        ip6tables -P FORWARD DROP
 
   - name: Install Docker dmz ip6tables systemd service
     ansible.builtin.copy:
