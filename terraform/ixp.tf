@@ -9,6 +9,7 @@ module "ixp_ixpams01" {
   }
   hostname          = "ixpams01"
   headscale_authkey = var.headscale_authkey
+  bird_image        = "ghcr.io/nxthdr/bird:3.3.3"
 }
 
 module "ixp_ixpams02" {
@@ -28,6 +29,7 @@ module "ixp_ixpfra01" {
   }
   hostname          = "ixpfra01"
   headscale_authkey = var.headscale_authkey
+  bird_image        = "ghcr.io/nxthdr/bird:3.3.3"
 }
 
 module "ixp_ixpcdg01" {
@@ -37,6 +39,7 @@ module "ixp_ixpcdg01" {
   }
   hostname          = "ixpcdg01"
   headscale_authkey = var.headscale_authkey
+  bird_image        = "ghcr.io/nxthdr/bird:3.3.3"
 }
 
 module "ixp_ixpcdg02" {
