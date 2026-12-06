@@ -24,7 +24,7 @@ RestartSec=30s
 User=nxthdr
 Group=nxthdr
 
-Environment=IMAGE=ghcr.io/nxthdr/peerlab-bird-config:main@sha256:308662a497a68c351bd85aaff2bd3ad5ba93bffa42c51fd4f7353d912b01c79d
+Environment=IMAGE=ghcr.io/nxthdr/peerlab-bird-config:main@sha256:392f21104b8ebb200508098d484f9463ce41158c9fe8cd7ff3d3e8a4398d47b5
 Environment=MAP=/etc/bird/peerlab-map.conf
 
 ExecStartPre=/usr/bin/docker pull -q ${IMAGE}
