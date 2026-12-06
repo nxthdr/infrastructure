@@ -53,6 +53,10 @@ function is_rpki_invalid () -> bool {
           roa_check(r6, net, bgp_path.last) = ROA_INVALID);
 }
 
+# Max-prefix: every external session has a `receive limit`, sized at ~2x the
+# routes it carried on 2026-12-06 (bmp.rib): a full-table leak from a route
+# server, or a deaggregation storm, restarts the session instead of eating the
+# router's memory. Raise a limit if a session legitimately grows close to it.
 filter ImportFilter {
     if is_rpki_invalid() then reject;
     accept;
@@ -93,6 +97,7 @@ protocol bgp iFogUplink  {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 500000 action restart;
         export filter ExportFilter;
     };
 }
@@ -104,6 +109,7 @@ protocol bgp HE {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 500000 action restart;
         export filter ExportFilter;
     };
 }
@@ -117,6 +123,7 @@ protocol bgp NLIXRS1v4  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 500000 action restart;
         export filter ExportFilter;
     };
 }
@@ -128,6 +135,7 @@ protocol bgp NLIXRS2v4  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 500000 action restart;
         export filter ExportFilter;
     };
 }
@@ -140,6 +148,7 @@ protocol bgp NLIXRS1v6  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 150000 action restart;
         export filter ExportFilter;
     };
 }
@@ -151,6 +160,7 @@ protocol bgp NLIXRS2v6  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 150000 action restart;
         export filter ExportFilter;
     };
 }
@@ -174,6 +184,7 @@ protocol bgp Cloudflare1v6  {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }
@@ -184,6 +195,7 @@ protocol bgp Cloudflare2v6  {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }
@@ -194,6 +206,7 @@ protocol bgp Cloudflare3v6  {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }
@@ -204,6 +217,7 @@ protocol bgp Cloudflare4v6  {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }
@@ -214,6 +228,7 @@ protocol bgp Cloudflare1v4  {
     ipv4 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }
@@ -224,6 +239,7 @@ protocol bgp Cloudflare2v4  {
     ipv4 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }
@@ -234,6 +250,7 @@ protocol bgp Cloudflare3v4  {
     ipv4 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }
@@ -244,6 +261,7 @@ protocol bgp Cloudflare4v4  {
     ipv4 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }

@@ -53,6 +53,10 @@ function is_rpki_invalid () -> bool {
           roa_check(r6, net, bgp_path.last) = ROA_INVALID);
 }
 
+# Max-prefix: every external session has a `receive limit`, sized at ~2x the
+# routes it carried on 2026-12-06 (bmp.rib): a full-table leak from a route
+# server, or a deaggregation storm, restarts the session instead of eating the
+# router's memory. Raise a limit if a session legitimately grows close to it.
 filter ImportFilter {
     if is_rpki_invalid() then reject;
     accept;
@@ -82,6 +86,7 @@ protocol bgp FranceIX1  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 160000 action restart;
         export filter ExportFilter;
     };
 }
@@ -93,6 +98,7 @@ protocol bgp FranceIX2  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 160000 action restart;
         export filter ExportFilter;
     };
 }

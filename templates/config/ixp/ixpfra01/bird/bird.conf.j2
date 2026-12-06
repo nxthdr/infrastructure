@@ -53,6 +53,10 @@ function is_rpki_invalid () -> bool {
   return roa_check(r6, net, bgp_path.last) = ROA_INVALID;
 }
 
+# Max-prefix: every external session has a `receive limit`, sized at ~2x the
+# routes it carried on 2026-12-06 (bmp.rib): a full-table leak from a route
+# server, or a deaggregation storm, restarts the session instead of eating the
+# router's memory. Raise a limit if a session legitimately grows close to it.
 filter ImportFilter {
     if is_rpki_invalid() then reject;
     accept;
@@ -93,6 +97,7 @@ protocol bgp iFogUplink  {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 500000 action restart;
         export filter ExportFilter;
     };
 }
@@ -104,6 +109,7 @@ protocol bgp HE {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 500000 action restart;
         export filter ExportFilter;
     };
 }
@@ -117,6 +123,7 @@ protocol bgp LocIXRS1  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 50000 action restart;
         export filter ExportFilter;
     };
 }
@@ -128,6 +135,7 @@ protocol bgp LocIXRS2  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 50000 action restart;
         export filter ExportFilter;
     };
 }
@@ -139,6 +147,7 @@ protocol bgp LocIXRS3  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 50000 action restart;
         export filter ExportFilter;
     };
 }
@@ -151,6 +160,7 @@ protocol bgp FogIXPRS1  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 25000 action restart;
         export filter ExportFilter;
     };
 }
@@ -162,6 +172,7 @@ protocol bgp FogIXPRS2  {
         import table on;
         import keep filtered;
         import filter ImportFilter;
+        receive limit 25000 action restart;
         export filter ExportFilter;
     };
 }
@@ -173,6 +184,7 @@ protocol bgp Cloudflare  {
     ipv6 {
         import keep filtered;
         import filter ImportFilter;
+        receive limit 10000 action restart;
         export filter ExportFilter;
     };
 }

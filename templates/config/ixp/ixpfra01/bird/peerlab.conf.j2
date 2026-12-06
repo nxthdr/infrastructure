@@ -40,6 +40,11 @@ template bgp peerlab_template {
     ipv6 {
         import keep filtered;
         import filter enforce_user_asn_and_prefix;
+        # Max-prefix: users hold a handful of /48 leases (max_leases defaults
+        # to 1), so anything near this is a misconfigured or abusive client.
+        # Counts filtered routes too, which `keep filtered` would otherwise
+        # store without bound.
+        receive limit 20 action restart;
         export filter PeerlabExportFilter;
         extended next hop on;
     };

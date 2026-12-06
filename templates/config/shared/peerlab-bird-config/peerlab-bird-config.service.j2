@@ -3,6 +3,19 @@ Description=Peerlab BIRD Config Generator
 After=docker.service
 Requires=docker.service
 
+# Runs every minute (peerlab-bird-config.timer) on every IXP router.
+#
+# The image is pinned by digest, not the floating :main tag, so a push to
+# nxthdr/peerlab-bird-config cannot reach production routers within a minute
+# on its own. To deploy a new version: take the digest of the new :main image
+# (`docker manifest inspect ghcr.io/nxthdr/peerlab-bird-config:main` or the
+# GHCR package page), update it below, then run
+# `playbooks/install-peerlab-bird-config.yml --limit <host>`, one host first.
+#
+# BIRD is only reconfigured when the generated map actually changed (the
+# generator rewrites the file only on change). A reload on every tick was
+# harmless for a valid config but needless churn on routers carrying full tables.
+
 [Service]
 Type=oneshot
 Restart=on-failure
@@ -11,15 +24,26 @@ RestartSec=30s
 User=nxthdr
 Group=nxthdr
 
-ExecStartPre=/usr/bin/docker pull ghcr.io/nxthdr/peerlab-bird-config:main
-ExecStart=/usr/bin/docker run --rm \
-  -v /etc/bird:/etc/bird \
-  -v /etc/ssl/certs:/etc/ssl/certs:ro \
-  -e HEADSCALE_API_KEY={{ headscale.api_key }} \
-  -e PEERLAB_AGENT_KEY={{ peerlab.agent_key }} \
-  ghcr.io/nxthdr/peerlab-bird-config:main \
-  --output-file /etc/bird/peerlab-map.conf
-ExecStartPost=/usr/bin/sudo /usr/local/sbin/birdc configure
+Environment=IMAGE=ghcr.io/nxthdr/peerlab-bird-config:main@sha256:308662a497a68c351bd85aaff2bd3ad5ba93bffa42c51fd4f7353d912b01c79d
+Environment=MAP=/etc/bird/peerlab-map.conf
+
+ExecStartPre=/usr/bin/docker pull -q ${IMAGE}
+ExecStart=/bin/sh -c '\
+  before=$$(sha256sum "$$MAP" 2>/dev/null); \
+  /usr/bin/docker run --rm \
+    -v /etc/bird:/etc/bird \
+    -v /etc/ssl/certs:/etc/ssl/certs:ro \
+    -e HEADSCALE_API_KEY={{ headscale.api_key }} \
+    -e PEERLAB_AGENT_KEY={{ peerlab.agent_key }} \
+    "$$IMAGE" \
+    --output-file "$$MAP" || exit 1; \
+  after=$$(sha256sum "$$MAP"); \
+  if [ "$$before" = "$$after" ]; then \
+    echo "peerlab-map.conf unchanged, not reloading BIRD"; \
+  else \
+    echo "peerlab-map.conf changed, reloading BIRD"; \
+    sudo /usr/local/sbin/birdc configure; \
+  fi'
 
 [Install]
 WantedBy=multi-user.target
