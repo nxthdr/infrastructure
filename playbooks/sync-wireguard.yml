@@ -9,12 +9,17 @@
       dest: /etc/wireguard/
       mode: '0600'
     with_fileglob: "{{ base_dir }}/.rendered/{{ inventory_hostname }}/wireguard/*.conf"
+    register: wg_configs
 
-  # Restart only the interfaces this host has a rendered config for
-  # (ixpams01/ixpfra01 have wg0 only; other ixp hosts have no tunnel).
-  - name: Enable and restart WireGuard interfaces
+  # Restart only the interfaces whose config changed. Restarting a tunnel drops
+  # the BGP session over it, so adding coreams01's wg2 must not bounce wg0/wg1
+  # (that would briefly withdraw 2a06:de00:50::/48 via FRA and AMS).
+  - name: Enable and restart changed WireGuard interfaces
     ansible.builtin.systemd_service:
-      name: "wg-quick@{{ item | basename | regex_replace('\\.conf$', '') }}.service"
+      name: "wg-quick@{{ item.item | basename | regex_replace('\\.conf$', '') }}.service"
       state: restarted
       enabled: true
-    with_fileglob: "{{ base_dir }}/.rendered/{{ inventory_hostname }}/wireguard/*.conf"
+    loop: "{{ wg_configs.results }}"
+    loop_control:
+      label: "{{ item.item | basename }}"
+    when: item.changed

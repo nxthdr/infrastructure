@@ -184,7 +184,7 @@ Runs Ansible playbook: `playbooks/sync-config.yml`
 **Process:**
 - Runs `playbooks/sync-wireguard.yml` with sudo (requires BECOME password)
 - Deploys the rendered `.rendered/{hostname}/wireguard/*.conf` (rendered from `templates/config/{core,ixp}/{hostname}/wireguard/`) → `/etc/wireguard/`
-- Restarts `wg-quick@<iface>` only for the interfaces that host has a rendered config for (tunnels: coreams01 `wg0` ↔ ixpfra01 `wg0`, coreams01 `wg1` ↔ ixpams01 `wg0`)
+- Restarts `wg-quick@<iface>` only for interfaces whose config **changed** (restarting a tunnel drops the BGP session over it). Tunnels: coreams01 `wg0` ↔ ixpfra01 `wg0` (`ffff:cafe::/126`), coreams01 `wg1` ↔ ixpams01 `wg0` (`ffff:beef::/126`), coreams01 `wg2` ↔ ixpcdg01 `wg0` (`ffff:babe::/126`, UDP 51823 on the core). Each carries a Core BGP session that gives the IXP router `2a06:de00:50::/48` to announce; an IXP host without a tunnel (ixpams02, ixpcdg02) cannot announce it
 - Each tunnel has a `PresharedKey` (`wireguard.psk.*` in the vault): post-quantum hardening of the Curve25519-only handshake. Both ends must get the same key, so deploy both ends together
 - `sudo -n true` works on these hosts, so `--ask-become-pass` is optional. Use `--limit` to deploy one tunnel at a time
 - Targets: core, ixp groups
