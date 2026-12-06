@@ -1,0 +1,12 @@
+[Interface]
+PrivateKey = {{ wireguard.ixpcdg01.wg0 }}
+Address = 2a06:de00:50:ffff:babe::1/126
+ListenPort = 51821
+Table = off
+
+[Peer]
+PublicKey = TzhxYgAOp3BYi02zen6vz1iEDilf2I9uQbhuNOJpoU0=
+PresharedKey = {{ wireguard.psk.coreams01_ixpcdg01 }}
+AllowedIPs = 0.0.0.0/0,::/0
+Endpoint = 163.172.213.99:51823
+PersistentKeepAlive = 60
