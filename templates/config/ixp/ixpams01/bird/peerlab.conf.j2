@@ -38,6 +38,11 @@ template bgp peerlab_template {
 
     # IPv6 channel - exchange IPv6 routes over the IPv4 BGP session
     ipv6 {
+        # Keep the routes as received (Adj-RIB-In) so BMP exports them pre-policy:
+        # without it BIRD's BMP only sends accepted routes, and a user whose
+        # announcement is rejected (wrong prefix/ASN, no lease) sees no trace of it
+        # in bmp.rib_prefix. Cheap: the receive limit below caps it at 20 routes.
+        import table on;
         import keep filtered;
         import filter enforce_user_asn_and_prefix;
         # Max-prefix: users hold a handful of /48 leases (max_leases defaults
