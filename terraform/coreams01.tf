@@ -336,7 +336,7 @@ resource "docker_container" "prometheus" {
 
 # Grafana
 resource "docker_image" "grafana" {
-  name = "grafana/grafana:13.3.2"
+  name = "grafana/grafana:13.4.0"
   provider = docker.coreams01
 }
 
