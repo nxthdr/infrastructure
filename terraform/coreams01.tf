@@ -1196,7 +1196,7 @@ resource "docker_container" "mas" {
 
 # Cinny (Matrix web client)
 resource "docker_image" "cinny" {
-  name = "ghcr.io/cinnyapp/cinny:v4.12.8"
+  name = "ghcr.io/cinnyapp/cinny:v5.0.2"
   provider = docker.coreams01
 }
 
