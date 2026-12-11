@@ -46,6 +46,13 @@ vlt:
     vltsgp01:
       ansible_host: sgp01.vlt.infra.nxthdr.dev
       uniprobe0: 2a0e:97c0:8a5::/48
+      # Resized to 2 GB (Dec 2026): at 1 GB it swapped, BIRD stalled (21 s I/O loop on 2026-12-08)
+      # and BMP post-policy showed bursts of full-table withdrawals. BIRD 3 upgrade left for later.
+      plan: vc2-2c-2gb
+      bird_version: '2.16.1'
+    vltsao01:
+      ansible_host: sao01.vlt.infra.nxthdr.dev
+      uniprobe0: 2a0e:97c0:8a6::/48
       bird_version: '2.16.1'  # 1 GB: BIRD 3 needs ~180 MB more; resize to vc2-2c-2gb first
   vars:
     ansible_user: nxthdr

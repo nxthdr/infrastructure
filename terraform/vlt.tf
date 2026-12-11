@@ -22,6 +22,13 @@ locals {
       region       = "sgp"
       uniprobe0    = "2a0e:97c0:8a5::/48"
       ansible_host = "sgp01.vlt.infra.nxthdr.dev"
+      plan         = "vc2-2c-2gb"
+      tags         = null
+    }
+    "vltsao01" = {
+      region       = "sao"
+      uniprobe0    = "2a0e:97c0:8a6::/48"
+      ansible_host = "sao01.vlt.infra.nxthdr.dev"
       plan         = "vc2-1c-1gb"
       tags         = null
     }
@@ -50,4 +57,12 @@ module "vlt_vltsgp01" {
     docker = docker.vltsgp01
   }
   hostname = "vltsgp01"
+}
+
+module "vlt_vltsao01" {
+  source = "./modules/vlt-containers"
+  providers = {
+    docker = docker.vltsao01
+  }
+  hostname = "vltsao01"
 }
