@@ -58,3 +58,9 @@ provider "docker" {
   alias    = "vltsgp01"
   ssh_opts = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"]
 }
+
+provider "docker" {
+  host     = "ssh://nxthdr@sao01.vlt.infra.nxthdr.dev:22"
+  alias    = "vltsao01"
+  ssh_opts = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"]
+}
