@@ -289,7 +289,7 @@ resource "docker_container" "redpanda" {
 
 # Prometheus
 resource "docker_image" "prometheus" {
-  name = "prom/prometheus:v3.16.0"
+  name = "prom/prometheus:v3.17.0"
   provider = docker.coreams01
 }
 
