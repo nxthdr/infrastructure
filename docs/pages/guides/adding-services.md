@@ -42,11 +42,9 @@
    }
    ```
 
-4. **Deploy**: render and sync, then apply only the new resources:
+4. **Deploy**: merge the change, pull `main`, then use the container name. Its config directory must have the same name (`-` and `_` are interchangeable):
    ```bash
-   make sync-config
-   terraform -chdir=terraform plan
-   terraform -chdir=terraform apply -target=docker_image.service_name -target=docker_container.service_name
+   make deploy SERVICE=service-name
    ```
 
 ## Add to IXP/VLT Servers
@@ -75,9 +73,10 @@
    }
    ```
 
-3. **Deploy**: `make sync-config`, then apply the module one host at a time, starting with one host:
+3. **Deploy**: merge the change, pull `main`, then start with one host:
    ```bash
-   terraform -chdir=terraform apply -target=module.ixp_{hostname}   # or -target=module.vlt_{hostname}
+   make deploy SERVICE=service-name HOST={hostname}
+   make deploy SERVICE=service-name HOST=all
    ```
 
 ## Expose via HTTPS
@@ -94,7 +93,8 @@ The `proxy` container is on both the `dmz` and `backend` networks, so a service 
 
 2. For IPv4 clients, add the same site to `templates/config/core/coreams01/proxy-ipv4/config/Caddyfile`, forwarding to `proxy` (copy an existing block). `proxy-ipv4` bind-mounts `proxy`'s certificate directory.
 
-3. Deploy: `make sync-config`, then `docker restart proxy proxy-ipv4` on coreams01
+3. Deploy: `make deploy SERVICE=proxy`, then `make deploy SERVICE=proxy-ipv4`
+4. Add the site to `SITES` in `ops/verify.py`, so that `make verify` checks it
 
 ## Add Secrets
 

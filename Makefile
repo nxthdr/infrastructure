@@ -27,6 +27,48 @@ render: render-config render-terraform
 sync-config: render
 	@ansible-playbook -e "base_dir=$$(pwd)" -i inventory/ playbooks/sync-config.yml
 
+# Deploy one service: `make deploy SERVICE=grafana`, `make deploy SERVICE=alloy HOST=ixpcdg01`.
+# HOST=all goes host by host. PLAN=1 only shows the plan. CONFIRM=<plan ID> replaces
+# the prompt. LOCAL=1 accepts files that differ from origin/main.
+.PHONY: deploy
+deploy:
+	@test -n "$(SERVICE)" || { echo "Usage: make deploy SERVICE=<container> [HOST=<host>|all] [PLAN=1]"; exit 1; }
+	@uv run --project=render/ ops/deploy.py "$(SERVICE)" --host "$(HOST)" --confirm "$(CONFIRM)" \
+		$(if $(PLAN),--plan) $(if $(LOCAL),--local)
+
+# Read-only health checks. For changes made outside `make deploy` (BIRD, WireGuard):
+# verify-baseline, make the change, verify-compare.
+.PHONY: verify
+verify:
+	@uv run --project=render/ ops/verify.py check
+
+.PHONY: verify-baseline
+verify-baseline:
+	@uv run --project=render/ ops/verify.py snapshot -o .verify/baseline.json
+
+.PHONY: verify-compare
+verify-compare:
+	@uv run --project=render/ ops/verify.py check --baseline .verify/baseline.json --wait 300
+
+.PHONY: test-ops
+test-ops:
+	@uv run --project=render/ python -m unittest discover -s ops
+
+# Encrypted backups of the local Terraform state on two servers. `make deploy`
+# makes one itself: run backup-state after using Terraform by hand.
+.PHONY: backup-state
+backup-state:
+	@uv run --project=render/ ops/state.py backup
+
+.PHONY: list-state-backups
+list-state-backups:
+	@uv run --project=render/ ops/state.py list
+
+# FILE=<name> picks an older backup, FORCE=1 replaces a newer local state.
+.PHONY: restore-state
+restore-state:
+	@uv run --project=render/ ops/state.py restore --file "$(FILE)" $(if $(FORCE),--force)
+
 .PHONY: apply
 apply: sync-config
 	@terraform -chdir=./terraform apply -auto-approve

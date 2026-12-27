@@ -373,8 +373,8 @@ MAS owns all user auth, access-token issuance/introspection, and registration. R
 ### Terraform State
 
 **Current Setup**:
-- State (`terraform.tfstate`) is gitignored — stored locally on the deployment machine
-- No remote backend
+- State (`terraform.tfstate`) is gitignored, never committed: see [Terraform State](terraform-state.md)
+- No remote backend: the state stays on the deployment machine, with encrypted backups on two servers
 - Manual coordination required for concurrent changes
 
 **Providers**:
@@ -405,7 +405,7 @@ MAS owns all user auth, access-token issuance/introspection, and registration. R
 ### Current Limitations
 
 1. **Single core server**: No redundancy
-2. **Local Terraform state**: No remote backend — not ideal for team collaboration
+2. **Local Terraform state**: Backed up, but not shared or locked, so only one machine can deploy at a time
 3. **IPv6-only core**: Requires IPv4 proxy for dual-stack
 
 ### Future Improvements

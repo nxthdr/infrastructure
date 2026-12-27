@@ -18,22 +18,25 @@ Quick links:
 # 1. Set up vault password
 echo "YOUR_VAULT_PASSWORD" > .password
 
-# 2. Render templates and push config files to the servers
-make sync-config
+# 2. Check that the platform is healthy
+make verify
 
-# 3. Review the plan, then apply only the resources you changed
-terraform -chdir=terraform plan
-terraform -chdir=terraform apply -target=docker_container.<name>
+# 3. See what deploying a service would change, then deploy it
+make deploy SERVICE=<container> PLAN=1
+make deploy SERVICE=<container>
 ```
 
-Always deploy with `-target`. An untargeted apply (including `make apply`) also
-applies every queued Renovate image bump at once, which has caused outages.
+Avoid untargeted applies (including `make apply`): they also
+apply every queued Renovate image bump at once, which has caused outages.
 
 ## Main Commands
 
 | Command | Description |
 |---------|-------------|
 | `make render` | Render templates only |
+| `make deploy SERVICE=<container>` | Deploy one service from `main`, with confirmation and verification |
+| `make verify` | Read-only health check of the platform |
+| `make backup-state` | Back up the Terraform state (done by `make deploy`; run it after using Terraform by hand) |
 | `make sync-config` | Sync configs to servers |
 | `make sync-bird` | Sync BIRD (BGP) configs |
 | `make sync-wireguard` | Sync WireGuard (VPN) configs |

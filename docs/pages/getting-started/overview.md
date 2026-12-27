@@ -69,7 +69,7 @@ The main deployment workflow follows three steps:
 2. **Sync** - Copy configs to remote servers via Ansible
 3. **Apply** - Deploy containers via Terraform
 
-Run the first two with `make sync-config`, then apply only the resources you changed with `terraform -chdir=terraform apply -target=<resource>` (after `terraform -chdir=terraform plan`). `make apply` chains all three but applies everything untargeted, including every queued Renovate image bump, so avoid it unless that is what you want.
+`make deploy SERVICE=<container>` runs all three for one service, asks for confirmation, then verifies the platform (see [Operations & Tooling](../reference/operations.md#deploying-a-service)). `make apply` chains all three but applies everything untargeted, including every queued Renovate image bump, so avoid it unless that is what you want.
 
 ## Network Architecture
 
@@ -113,8 +113,8 @@ WireGuard tunnels connect:
 
 ### State Management
 
-- Terraform state (`terraform.tfstate`) is **gitignored** — kept locally on the deployment machine, not committed
-- No remote state backend currently configured
+- Terraform state (`terraform.tfstate`) is **gitignored**, never committed: see [Terraform State](../reference/terraform-state.md)
+- No remote backend: the state stays on the deployment machine, with encrypted backups on two servers
 - Manual coordination required for concurrent changes
 
 ## Next Steps
