@@ -49,9 +49,14 @@ SITES = {
 # Runs on every host. Go templates live here, so nothing interprets the braces.
 REMOTE_SCRIPT = r"""
 echo '@@containers'
-ids=$(docker ps -aq)
+# A short-lived container can vanish between `ps` and `inspect`: try again then.
+for attempt in 1 2 3 4 5; do
+  ids=$(docker ps -aq)
+  details=$([ -n "$ids" ] && docker inspect -f '{{.Name}}|{{.Id}}|{{.Image}}|{{.RestartCount}}|{{.HostConfig.AutoRemove}}|{{json .State}}' $ids) && break
+  sleep 1
+done
 echo "$ids" | grep -c .
-[ -n "$ids" ] && docker inspect -f '{{.Name}}|{{.Id}}|{{.Image}}|{{.RestartCount}}|{{json .State}}' $ids
+printf '%s\n' "$details"  # not echo: it would expand the \n in the JSON
 echo '@@bird'
 pgrep -x bird >/dev/null && echo up || echo down
 echo '@@metrics'
@@ -114,6 +119,22 @@ def parse_metrics(lines):
     return sessions, socket_ok
 
 
+def parse_containers(lines):
+    containers = {}
+    for line in lines:
+        cname, cid, image, restarts, auto_remove, raw_state = line.split("|", 5)
+        # `docker run --rm` jobs, such as peerlab-bird-config every minute.
+        if auto_remove == "true":
+            continue
+        state = json.loads(raw_state)
+        containers[cname.lstrip("/")] = {
+            "id": cid, "image": image, "status": state["Status"],
+            "restarts": int(restarts), "started": state["StartedAt"],
+            "health": (state.get("Health") or {}).get("Status", ""),
+        }
+    return containers
+
+
 def collect_host(item):
     name, host = item
     try:
@@ -134,17 +155,9 @@ def collect_host(item):
             current.append(line)
 
     expected, *lines = sections["containers"] or ["0"]
-    containers = {}
-    for line in lines:
-        cname, cid, image, restarts, raw_state = line.split("|", 4)
-        state = json.loads(raw_state)
-        containers[cname.lstrip("/")] = {
-            "id": cid, "image": image, "status": state["Status"],
-            "restarts": int(restarts), "started": state["StartedAt"],
-            "health": (state.get("Health") or {}).get("Status", ""),
-        }
-    if len(containers) != int(expected):
-        return name, {"error": f"read {len(containers)} of {expected} containers"}
+    if len(lines) != int(expected):
+        return name, {"error": f"read {len(lines)} of {expected} containers"}
+    containers = parse_containers(lines)
     sessions, socket_ok = parse_metrics(sections["metrics"])
     data = {
         "containers": containers,

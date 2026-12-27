@@ -66,6 +66,11 @@ class Evaluate(unittest.TestCase):
         self.assertFalse(self.failures(set_container(id="2")))
         self.assertTrue(self.failures(lambda s: s["hosts"]["coreams01"]["containers"].clear()))
 
+    def test_short_lived_containers_are_ignored(self):
+        state = '{"Status": "running", "StartedAt": ""}'
+        lines = [f"/bird|1|sha256:a|0|false|{state}", f"/awesome_murdock|2|sha256:b|0|true|{state}"]
+        self.assertEqual(list(verify.parse_containers(lines)), ["bird"])
+
     def test_alerts(self):
         def add(*alerts):
             return lambda s: s["hosts"]["coreams01"].update(alerts=list(alerts))
