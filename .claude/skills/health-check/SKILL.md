@@ -15,9 +15,19 @@ Run a full-fleet, read-only health sweep of the nxthdr infrastructure and report
 
 Groups: `core`, `ixp`, `vlt`. All hosts run as user `nxthdr` over SSH.
 
-## Checks to run
+## Start with `make verify`
 
-Run these in parallel (single message, multiple Bash tool calls). All must work without sudo:
+```bash
+make verify
+```
+
+It checks every host, container, BGP session, announced prefix, alert, pipeline and public site in a few seconds, and prints `FAIL` / `WARN` lines (exit code 1 on failure). If it passes, report that and stop, unless the user wants more depth. Known-noise BGP sessions (Frankfurt LocIX) show up as warnings.
+
+The checks below are for investigating what it reports.
+
+## Detailed checks
+
+All work without sudo; run the ones you need in parallel:
 
 ### 1. Fleet container status
 

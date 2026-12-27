@@ -8,13 +8,15 @@ A deployment has three steps:
 
 1. **Render** - Generate configs from Jinja2 templates (`make render`)
 2. **Sync** - Copy configs to servers via Ansible (`make sync-config`, which renders first)
-3. **Apply** - Deploy containers via Terraform, scoped to what you changed:
+3. **Apply** - Deploy containers via Terraform, scoped to what you changed
+
+`make deploy` does all three for one service, after showing the plan and asking for confirmation, then verifies the platform:
 
 ```bash
-make sync-config
-terraform -chdir=terraform plan
-terraform -chdir=terraform apply -target=docker_container.<name>
+make deploy SERVICE=<container>
 ```
+
+It deploys what is on `origin/main`, so merge your change and pull first.
 
 !!! warning "Avoid `make apply`"
     `make apply` runs all three steps but ends in an untargeted `terraform apply -auto-approve`. That also applies every queued Renovate image bump across the fleet at once, which has caused outages. Always apply with `-target`.
@@ -66,14 +68,17 @@ cat .rendered/coreams01/grafana/config/datasources.yml
 
 ### Step 4: Deploy
 
-A config-only change needs no Terraform. Render and sync, then restart the container:
+Merge the change, pull `main`, then:
 
 ```bash
-make sync-config
-ssh nxthdr@ams01.core.infra.nxthdr.dev docker restart grafana
+make deploy SERVICE=grafana
 ```
 
+It lists the files that will change and the containers it will restart before asking for confirmation.
+
 ### Step 5: Verify
+
+`make deploy` already checked the platform. To look at the service itself:
 
 ```bash
 ssh nxthdr@ams01.core.infra.nxthdr.dev docker logs --tail 50 grafana
@@ -100,11 +105,10 @@ resource "docker_image" "grafana" {
 
 ### Step 2: Apply Changes
 
-Review the plan, then apply only this image and its container:
+Merge the change, pull `main`, then deploy only this service:
 
 ```bash
-terraform -chdir=terraform plan
-terraform -chdir=terraform apply -target=docker_image.grafana -target=docker_container.grafana
+make deploy SERVICE=grafana
 ```
 
 Terraform will detect the image change and recreate the container.

@@ -81,10 +81,39 @@ All servers are accessible via SSH as the `nxthdr` user. The FQDNs follow the pa
 
 VLT servers change frequently. See `inventory/inventory.yml` for current hosts and their `ansible_host` values. The pattern is `{region}{index}.vlt.infra.nxthdr.dev`.
 
-## Main Workflow: render, sync, targeted apply
+## Main Workflow: `make deploy`
 
-A deployment has three steps: render, sync, then a Terraform apply scoped with
-`-target` to the resources you changed:
+Merge the change, pull `main`, then deploy one service:
+
+```bash
+make deploy SERVICE=grafana                  # one container on its only host
+make deploy SERVICE=alloy HOST=ixpcdg01      # a container that runs on several hosts
+make deploy SERVICE=alloy HOST=all           # every host, one at a time, stops at the first failure
+make deploy SERVICE=grafana PLAN=1           # show the plan and stop
+```
+
+`SERVICE` is the container name. `ops/deploy.py` does, in order:
+1. Refuses to run if `terraform/`, `inventory/`, `templates/`, `secrets/` or `render/` differ from `origin/main` (`LOCAL=1` overrides)
+2. Renders, and runs `terraform init` (installs providers bumped by Renovate)
+3. Plans with `-target` on that container, and refuses any change outside it (network, VM, DNS, another container). Attribute values are never printed
+4. Lists the config files that differ on the host, and the containers that mount them
+5. Asks to type the service name. Without a terminal, pass the reviewed plan ID: `CONFIRM=<id>`; it is refused if the plan changed since
+6. Records a baseline, syncs that service's config directory only, applies, backs up the Terraform state, and restarts the containers that mount a changed file (not only `SERVICE`: Synapse also mounts Hookshot's `registration.yml`)
+7. Verifies against the baseline (see below), for up to 6.5 minutes. It never rolls back by itself: on failure it prints the previous image and points to the `rollback` skill
+
+Not covered: BIRD, WireGuard, host playbooks (`install-*.yml`), new or removed servers.
+
+### Verification (`make verify`)
+
+`ops/verify.py` is read-only, needs SSH but no vault password, and takes a few seconds.
+- `make verify` - is the platform healthy now? Containers, BIRD, BGP sessions, announced prefixes, alerts, pipelines, public sites
+- `make verify-baseline`, make a change, `make verify-compare` - also fails on anything worse than before: a session that went down, **fewer exported prefixes**, a new alert, a crash loop. Use it around `sync-bird` and `sync-wireguard`
+
+Exit code 1 on failure. Problems already in the baseline are warnings in a comparison. Known-noise alerts come from `check-alerts/triage.py`. Saimiris is bursty, so its pipeline is checked over 90 minutes: after touching it, run `make verify` again 90 minutes later. When a public site is added, add it to `SITES` in `ops/verify.py`. Tests: `make test-ops`.
+
+### By hand
+
+The same steps, for what `make deploy` does not cover:
 
 ```bash
 make sync-config                             # renders (make render) and rsyncs to the hosts
@@ -258,7 +287,7 @@ the saimiris config).
 
 **Workflow for new proxied services:**
 1. Update proxy configuration in templates (`proxy/config/Caddyfile.j2` and `proxy-ipv4/config/Caddyfile`)
-2. Run `make sync-config`, then `docker restart proxy proxy-ipv4` on coreams01 (or a targeted apply if the container definitions changed). Caddy in `proxy` gets a Let's Encrypt certificate for the new site when it loads the config (ACME HTTP/TLS-ALPN challenge, no DNS-01); `proxy-ipv4` bind-mounts `proxy`'s certificate directory
+2. Add the site to `SITES` in `ops/verify.py`, merge, pull `main`, then run `make deploy SERVICE=proxy` and `make deploy SERVICE=proxy-ipv4`. Caddy in `proxy` gets a Let's Encrypt certificate for the new site when it loads the config (ACME HTTP/TLS-ALPN challenge, no DNS-01); `proxy-ipv4` bind-mounts `proxy`'s certificate directory
 
 ## Secrets Management
 
@@ -296,19 +325,13 @@ Always delete the plaintext file immediately after re-encrypting.
 
 ### Update Container Configuration
 1. Edit template in `templates/config/{group}/{hostname}/{service}/` (VLT: `templates/config/vlt/{service}/`)
-2. Run `make sync-config` (renders templates and rsyncs to servers)
-3. Restart the affected container: `ssh nxthdr@ams01.core.infra.nxthdr.dev "docker restart <container>"`
-
-If you also changed Terraform (`coreams01.tf` or a module), run
-`terraform -chdir=terraform plan`, then
-`terraform -chdir=terraform apply -target=<resource>` for the changed resources
-instead of a restart.
+2. Merge it, pull `main`, then run `make deploy SERVICE=<container>` (add `HOST=` on IXP/VLT). It syncs the files, applies Terraform changes if there are any, and restarts the containers that mount a changed file
 
 ### Update Container Image Version
 1. For core: edit `terraform/coreams01.tf` directly
 2. For IXP: edit `terraform/modules/ixp/main.tf` (applies to all IXP servers)
 3. For VLT: edit `terraform/modules/vlt-containers/main.tf` (applies to all VLT servers)
-4. Run `terraform -chdir=terraform plan`, then apply only that image and container, e.g. `terraform -chdir=terraform apply -target=docker_image.<name> -target=docker_container.<name>` (for modules: `-target=module.ixp_<host>` or `-target='module.vlt_<host>'`)
+4. Merge it, pull `main`, then run `make deploy SERVICE=<container>` (IXP/VLT: `HOST=<host>` for one host first, then `HOST=all`)
 
 Renovate can update image versions directly in the module files.
 
@@ -340,7 +363,8 @@ Most first-party services track the floating `ghcr.io/nxthdr/*:main` tag via a `
 ### Update BIRD Configuration
 1. Edit the template: `templates/config/ixp/{hostname}/bird/bird.conf.j2` (IXP, per-host) or `templates/config/vlt/bird/bird.conf.j2` (VLT, shared)
 2. Run `make render-config` (`sync-bird` copies from `.rendered/`, it does not render)
-3. Run `make sync-bird` (requires sudo password; targets `ixp`+`vlt`, not core; prefer `ansible-playbook ... playbooks/sync-bird.yml --limit <host>`, see above)
+3. Run `make verify-baseline`, and `make verify-compare` after the next step
+4. Run `make sync-bird` (requires sudo password; targets `ixp`+`vlt`, not core; prefer `ansible-playbook ... playbooks/sync-bird.yml --limit <host>`, see above)
 
 ### Update WireGuard Configuration
 1. Edit the template: `templates/config/{core,ixp}/{hostname}/wireguard/wg*.conf.j2`
@@ -353,7 +377,7 @@ Most first-party services track the floating `ghcr.io/nxthdr/*:main` tag via a `
    - `docker_image` resource
    - `docker_container` resource
    - Network attachments, volumes, environment variables
-4. Run `make sync-config`, then `terraform -chdir=terraform apply -target=docker_image.<name> -target=docker_container.<name>`
+4. Merge, pull `main`, then run `make deploy SERVICE=<container>` (the config directory must be named like the container, `-` and `_` being interchangeable)
 
 ### Add New IXP Server
 1. Add host to `inventory/inventory.yml` under the `ixp` group
@@ -361,7 +385,7 @@ Most first-party services track the floating `ghcr.io/nxthdr/*:main` tag via a `
 3. Run `make render-terraform` and `terraform -chdir=./terraform init`
 4. Run `make ixp-setup` (user, Docker, hsflowd, rsyslog, `install-bird.yml` including the forwarding play, WireGuard packages)
 5. Run `playbooks/install-peerlab-nat.yml --limit <host>` (not part of `ixp-setup`) and, for a host with `bird_image:`, `playbooks/install-bird-docker.yml --limit <host>` (installs the `birdc` wrapper)
-6. Run `make sync-bird` / `make sync-wireguard` (with `--limit <host>` via `ansible-playbook` to keep the blast radius small), `make sync-config`, then `terraform -chdir=terraform apply -target=module.ixp_<host>`
+6. Run `make sync-bird` / `make sync-wireguard` (with `--limit <host>` via `ansible-playbook` to keep the blast radius small), `make sync-config`, then `terraform -chdir=terraform apply -target=module.ixp_<host>` and `make backup-state`
 
 The provider block, module call, and config rendering are all generated automatically from inventory. `make ixp` does steps 4 and 6 in one go, but its final step is an untargeted `make apply`.
 
@@ -508,6 +532,7 @@ infrastructure/
 │   └── inventory.yml      # Server inventory and variables
 ├── secrets/
 │   └── secrets.yml        # Encrypted secrets (Ansible Vault)
+├── ops/                   # make deploy, make verify, state backups, and their tests
 ├── render/                # Python rendering scripts
 │   ├── render_config.py   # Renders Docker configs
 │   └── render_terraform.py # Renders Terraform files
@@ -560,13 +585,14 @@ Available in Jinja2 templates:
 
 ### Terraform State
 
-- `terraform.tfstate` is git ignored (not committed)
-- State managed locally on deployment machine
-- **Single point of failure.** No remote backend, no locking, and
-  `terraform.tfstate.backup` is one step of history. It also contains plaintext
-  secrets (`POSTGRES_PASSWORD`, several `*_password`), so it cannot simply be
-  committed. Migrating to an S3-compatible backend with versioning and
-  `use_lockfile = true` (supported from Terraform 1.10) is the open fix.
+The state is a single local file (`terraform/terraform.tfstate`, gitignored) on
+the deployment machine. It holds plaintext secrets, so it cannot be committed.
+
+- **Backups:** `make deploy` copies it to `coreams01` and `ixpfra01` (`/home/nxthdr/terraform-state/`, last 30 versions), encrypted with the vault password, and reads each copy back. After any Terraform command run by hand (`make apply`, `make vlt`, `make vlt-prune`...), run `make backup-state`
+- **Restore:** `make restore-state` (newest), or `make list-state-backups` then `FILE=<name>`
+- **No shared locking: deploy from one machine at a time.** A second deployment machine needs a remote backend with locking first
+- Without the vault password the backups are useless: keep it outside the deployment machine too
+- Details: `docs/pages/reference/terraform-state.md`
 
 ## Backups
 
@@ -600,9 +626,8 @@ gzip -dc backups/postgres/postgresql-<stamp>.sql.gz | \
 Two errors are expected and harmless when restoring as the same superuser:
 `current user cannot be dropped` and `role "postgres" already exists`.
 
-**Known limitations:** it is manual, and the copy lands on the same machine that
-already holds the only `terraform.tfstate`, so one lost laptop loses both.
-Pushing dumps off-host is the next step.
+**Known limitations:** it is manual, and the copy lands on the operator's
+machine only. Pushing dumps off-host is the next step.
 
 ⚠️ Dumps contain **personal data**. This matters for GDPR erasure
 (`roadmap#44`): an erased user still exists in retained dumps, so the erasure
@@ -728,12 +753,10 @@ The old `registration_shared_secret` flow in Synapse admin API is inert post-mig
 
 1. **Review changes:** Check what will change before applying
 2. **Review Terraform plan:** Use `terraform -chdir=./terraform plan` if needed
-3. **Backup before major changes:** Terraform state is **not** in git — it is a
-   single local file (`terraform/terraform.tfstate`, gitignored, no remote
-   backend, no locking). `terraform.tfstate.backup` is only one step of history.
-   Losing it means Terraform no longer knows the 3 Vultr instances exist and the
-   next `make apply` would try to **create new ones**. Copy it somewhere safe
-   before anything invasive. See "Backups" above.
+3. **Backup before major changes:** Terraform state is **not** in git. Losing it
+   means Terraform no longer knows the Vultr instances exist and the next
+   `make apply` would try to **create new ones**. Run `make backup-state` before
+   anything invasive. See "Terraform State" above.
 4. **Use descriptive commit messages:** Infrastructure changes should be well-documented
 5. **Test on single host first:** For multi-host changes, test on one server before rolling out
 6. **Keep secrets secure:** Never commit `.password` or `.rendered/` directory
@@ -744,7 +767,10 @@ The old `registration_shared_secret` flow in Synapse admin API is inert post-mig
 | Task | Command | Requires Sudo |
 |------|---------|---------------|
 | VLT agent status | `make vlt-status` | Yes |
-| Deploy changed resources | `make sync-config` then `terraform -chdir=terraform apply -target=<resource>` | No |
+| Deploy a service | `make deploy SERVICE=<container> [HOST=<host>\|all] [PLAN=1]` | No |
+| Check the platform | `make verify` | No |
+| Check around a manual change | `make verify-baseline`, then `make verify-compare` | No |
+| Back up / restore the Terraform state | `make backup-state` / `make restore-state` | No |
 | Untargeted deployment (avoid: applies every queued image bump) | `make apply` | No |
 | Render configs | `make render` | No |
 | Sync configs | `make sync-config` | No |

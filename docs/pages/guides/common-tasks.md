@@ -7,17 +7,15 @@ This is the hub for day-to-day operations. The [Operations & Tooling](../referen
 ### Update Container Configuration
 
 1. Edit template: `templates/config/core/coreams01/{service}/config/{file}.j2`
-2. Run: `make sync-config` (renders and rsyncs)
-3. Restart the container: `docker restart {container}`
+2. Merge it and pull `main`
+3. Run: `make deploy SERVICE={container}` (syncs the files and restarts every container that mounts one of them)
 
 ### Update Container Image
 
 1. For core: edit `terraform/coreams01.tf`
 2. For IXP: edit `terraform/modules/ixp/main.tf` (applies to all IXP servers)
 3. For VLT: edit `terraform/modules/vlt-containers/main.tf` (applies to all VLT servers)
-4. Run `terraform -chdir=terraform plan`, then apply only what you changed:
-   `terraform -chdir=terraform apply -target=docker_image.{name} -target=docker_container.{name}`
-   (for module resources: `-target=module.ixp_{hostname}` or `-target=module.vlt_{hostname}`)
+4. Merge it, pull `main`, then run `make deploy SERVICE={container}`. On IXP and VLT, try one host first (`HOST={hostname}`), then `HOST=all`
 
 ## Network Configuration
 
@@ -26,13 +24,13 @@ This is the hub for day-to-day operations. The [Operations & Tooling](../referen
 1. Edit the template: `templates/config/ixp/{hostname}/bird/bird.conf.j2` (IXP) or `templates/config/vlt/bird/bird.conf.j2` (VLT)
 2. Run: `make render-config` (`sync-bird` does not render)
 3. Run: `make sync-bird` (requires sudo password; targets `ixp`+`vlt`, not core)
-4. Verify: `sudo birdc show status`
+4. Verify: `sudo birdc show status`, and `make verify-compare` (run `make verify-baseline` before step 3)
 
 ### Update WireGuard
 
 1. Edit the template: `templates/config/{core,ixp}/{hostname}/wireguard/wg*.conf.j2`
 2. Run: `make sync-wireguard` (requires sudo password)
-3. Verify: `sudo wg show`
+3. Verify: `sudo wg show`, and `make verify-compare` (run `make verify-baseline` before step 2)
 
 ## Secrets Management
 
@@ -102,7 +100,26 @@ This compares inventory with Terraform state, shows which servers will be destro
 
 ## Deployment
 
-### Targeted Deployment (default)
+### Deploy a Service (default)
+
+```bash
+make deploy SERVICE=grafana                # one service
+make deploy SERVICE=alloy HOST=ixpcdg01    # on one host
+make deploy SERVICE=alloy HOST=all         # host by host, stops at the first failure
+make deploy SERVICE=grafana PLAN=1         # only show what would change
+```
+
+It deploys what is on `origin/main`, shows the plan, asks for confirmation, then checks the platform against its state before the change. See [Operations & Tooling](../reference/operations.md#deploying-a-service).
+
+### Check the Platform
+
+```bash
+make verify
+```
+
+### Targeted Deployment by Hand
+
+For what `make deploy` does not cover:
 
 ```bash
 make sync-config

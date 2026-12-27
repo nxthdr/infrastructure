@@ -2,14 +2,50 @@
 
 Day-to-day operation of the infrastructure is supported by repository tooling (Claude Code skills) and a public, read-only query endpoint.
 
+## Deploying a service
+
+```bash
+make deploy SERVICE=<container> [HOST=<host>|all] [PLAN=1]
+```
+
+1. **Source check.** What is deployed must match `origin/main`. `LOCAL=1` skips this, for an emergency.
+2. **Plan.** Renders, plans only that container, and compares its config files with the ones on the host. Any change outside the service (network, server, DNS, another container) stops the deployment. Attribute values are never printed, since they can be secrets.
+3. **Confirmation.** Type the service name. Without a terminal (Claude Code), pass the ID of the plan that was reviewed with `CONFIRM=<id>`; it is refused if the plan has changed since.
+4. **Deployment.** Syncs the service's config directory, applies the plan, [backs up the Terraform state](terraform-state.md), and restarts every container that mounts a changed file.
+5. **Verification.** Waits 90 seconds, then compares the platform with its state before the change, for up to 5 more minutes.
+
+With `HOST=all`, hosts are done one at a time and the first failed verification stops the deployment. Nothing is rolled back automatically: a failure prints the previous image and the next steps.
+
+`make deploy` refuses `bird`, and does not cover WireGuard, host playbooks, or adding and removing servers.
+
+## Verifying the platform
+
+```bash
+make verify            # is it healthy now?
+make verify-baseline   # before a manual change (sync-bird, sync-wireguard...)
+make verify-compare    # after it: is anything worse than before?
+```
+
+Read-only, over SSH, with no vault password. It exits with 1 on failure.
+
+| Check | `make verify` fails when | `make verify-compare` also fails when |
+|---|---|---|
+| Containers | one is stopped, restarting or unhealthy | one disappeared or crashed |
+| BGP | BIRD is down, or a probing host announces nothing | a session went down, **exports fewer prefixes**, or lost half its routes |
+| Alerts | a critical alert fires (silenced and known-noise ones are ignored) | any new alert fires |
+| Pipelines | no `bmp` or `flows` rows in 5 minutes, or no replies from a probing host in 90 minutes | |
+| Public sites | one does not answer with the expected status | |
+
+Sites are tested over whichever IP version your machine uses. The code is in `ops/`, with tests run by `make test-ops`.
+
 ## Operator skills (Claude Code)
 
 The repository ships Claude Code skills under `.claude/skills/` that encode the common operational workflows. When working in the repo with Claude Code, invoke them with `/<name>`:
 
 | Skill | What it does | Safety |
 |---|---|---|
-| `/deploy` | Renders and syncs configs, runs `terraform plan`, **pauses for explicit confirmation**, applies scoped with `-target` to the intended resources (not `make apply`), then verifies the fleet. | Never auto-applies |
-| `/health-check` | Read-only fleet sweep: container status across core/ixp/vlt, ClickHouse pipeline freshness, BIRD status. | No sudo, no writes |
+| `/deploy` | Runs `make deploy` with `PLAN=1`, explains the plan, **pauses for explicit confirmation**, then deploys that exact plan and reports the verification. | Never auto-applies |
+| `/health-check` | Runs `make verify` and investigates what it reports. | No sudo, no writes |
 | `/check-alerts` | Reads what Alertmanager is firing (internal v2 API, no vault) and triages it into needs-attention, known-noise and silenced, with diagnostic hints. | Read-only; silencing needs confirmation |
 | `/rollback` | Rolls a service back to a known-good image after a bad update — finds the last-good digest, pins it in Terraform, applies scoped to that service, then verifies. | Plan + confirm before apply |
 

@@ -171,6 +171,7 @@ docker run -d --name <svc> ...   # mirror command/networks/volumes from the .tf,
 
 ## Safety rules
 
+- After any `terraform apply` run by hand here, run `make backup-state`: only `make deploy` backs up the Terraform state by itself.
 - **Never** roll back with `make apply` or an untargeted `terraform apply` — always scope with `-target` so you don't drag every other `:main` service forward at the same time.
 - **Always** show the plan and get explicit user approval before applying (same rule as `/deploy`).
 - **Never** run `terraform destroy`, `make destroy`, or `make vlt-prune` from this skill.

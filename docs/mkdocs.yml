@@ -77,6 +77,7 @@ nav:
   - Reference:
     - Architecture: reference/architecture.md
     - Operations & Tooling: reference/operations.md
+    - Terraform State: reference/terraform-state.md
     - User Data Deletion: reference/user-data-deletion.md
     - Alert Silences: reference/alert-silences.md
     - MAS Migration: reference/mas-migration.md

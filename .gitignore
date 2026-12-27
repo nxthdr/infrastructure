@@ -50,7 +50,13 @@ operations/variable-scripts/variable.json
 .rendered
 terraform/terraform.tfvars
 
+# Baseline of `make verify-baseline`
+.verify/
+
 # Local database dumps (`make backup-postgres`). These contain personal data:
 # MAS user identities, peerlab ASN/prefix leases, saimiris allocations and
 # Synapse message history. Never commit them.
 backups/
+
+# Python bytecode
+__pycache__/
