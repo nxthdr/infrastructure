@@ -70,6 +70,14 @@ prometheus.nxthdr.dev {
     }
 }
 
+alertmanager.nxthdr.dev {
+    reverse_proxy [2a06:de00:50:cafe:10::a]:443 {
+        transport http {
+           tls_server_name {host}
+        }
+    }
+}
+
 loki.nxthdr.dev {
     reverse_proxy [2a06:de00:50:cafe:10::a]:443 {
         transport http {
@@ -123,6 +131,14 @@ rpki.nxthdr.dev {
 }
 
 matrix.nxthdr.dev {
+    reverse_proxy [2a06:de00:50:cafe:10::a]:443 {
+        transport http {
+           tls_server_name {host}
+        }
+    }
+}
+
+auth.nxthdr.dev {
     reverse_proxy [2a06:de00:50:cafe:10::a]:443 {
         transport http {
            tls_server_name {host}

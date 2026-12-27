@@ -1,6 +1,7 @@
 """Unit tests: `make test-ops`. No network, no secrets."""
 
 import copy
+import re
 import unittest
 
 import deploy
@@ -130,6 +131,16 @@ class Deploy(unittest.TestCase):
                          [("ixpcdg01", "module.ixp_ixpcdg01.", "alloy")])
         self.assertEqual(len(deploy.find_targets("alloy", "all", hosts)), len(hosts))
         self.assertEqual(deploy.find_targets("grafana", "", hosts), [("coreams01", "", "grafana")])
+
+
+class Proxies(unittest.TestCase):
+    def test_every_site_is_served_over_ipv4(self):
+        def sites(path):
+            text = (verify.BASE_DIR / "templates/config/core/coreams01" / path).read_text()
+            return set(re.findall(r"^([\w.-]+\.\w+) \{", text, re.M))
+        ipv6 = sites("proxy/config/Caddyfile.j2")
+        self.assertIn("nxthdr.dev", ipv6)
+        self.assertEqual(ipv6 - sites("proxy-ipv4/config/Caddyfile"), set())
 
 
 class State(unittest.TestCase):
