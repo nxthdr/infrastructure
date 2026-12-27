@@ -43,6 +43,7 @@ SITES = {
     "https://matrix.nxthdr.dev/_matrix/client/versions": 200,
     "https://auth.nxthdr.dev/.well-known/openid-configuration": 200,
     "https://headscale.nxthdr.dev/health": 200,
+    "https://alertmanager.nxthdr.dev/": 401,  # behind basic auth
 }
 
 # Runs on every host. Go templates live here, so nothing interprets the braces.
