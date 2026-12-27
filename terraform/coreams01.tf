@@ -1031,7 +1031,7 @@ resource "docker_container" "headscale" {
 
 # Headplane
 resource "docker_image" "headplane" {
-  name = "ghcr.io/tale/headplane:0.8.3"
+  name = "ghcr.io/tale/headplane:0.8.4"
   provider = docker.coreams01
 }
 
